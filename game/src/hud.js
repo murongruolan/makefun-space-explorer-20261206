@@ -1,0 +1,183 @@
+// High-contrast Expedition HUD, Live Orbital Gravity Radar & Meridian Ark Hangar / Ship-Switch UI.
+
+import * as THREE from 'three';
+import { GAME_CONFIG, PLAYABLE_SHIPS, SHIP_UPGRADES } from './config.js';
+import { TOTAL_DISCOVERY_SITES } from './discoveries.js';
+
+const tmpHudProj = new THREE.Vector3();
+
+export function createExpeditionHudController(callbacks) {
+  const $ = (id) => document.getElementById(id);
+  const elShipName = $('hud-ship-name'), elShipRole = $('hud-ship-role'), elFuelText = $('hud-fuel-text'), elFuelFill = $('hud-fuel-fill');
+  const elHullText = $('hud-hull-text'), elHullFill = $('hud-hull-fill'), elDataValue = $('hud-data-value'), elCycleValue = $('hud-cycle-value');
+  const elPillDrones = $('pill-drones'), elPillDrift = $('pill-drift'), elPillSlingshot = $('pill-slingshot');
+  const elSectorName = $('hud-sector-name'), elSectorMult = $('hud-sector-mult'), elWaypoint = $('hud-waypoint-info');
+  const radarCanvas = $('radar-canvas'), radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
+  const elLogCount = $('hud-log-count'), elLogList = $('discovery-list'), elContextPrompt = $('context-prompt');
+  const elSpeedValue = $('hud-speed-value'), elThrottleLabel = $('hud-throttle-label'), elTargetReadout = $('hud-target-readout');
+  const elStationModal = $('station-modal'), elStationBalance = $('station-data-balance'), elShipCards = $('ship-cards-list');
+  const elUpgradeCards = $('upgrade-cards-list'), btnUndock = $('btn-undock'), elOverlay = $('hud-overlay');
+
+  // Pool of 4 holographic scan target reticle tags
+  const reticleEls = [];
+  if (elOverlay) {
+    for (let i = 0; i < 4; i++) {
+      const r = document.createElement('div');
+      r.className = 'scan-reticle hidden';
+      elOverlay.appendChild(r);
+      reticleEls.push(r);
+    }
+  }
+
+  let dockedOpen = false;
+  let lastLogFingerprint = '';
+
+  btnUndock?.addEventListener('click', () => callbacks.onCloseStation?.());
+
+  function rebuildStationCards(campaign) {
+    if (!elShipCards || !elUpgradeCards) return;
+    elStationBalance.textContent = `AVAILABLE DATA: ${campaign.surveyDataTB.toLocaleString('en-US')} TB`;
+    elShipCards.innerHTML = '';
+    Object.values(PLAYABLE_SHIPS).forEach((spec) => {
+      const cur = campaign.shipId === spec.id, card = document.createElement('div');
+      card.className = `hangar-card${cur ? ' active' : ''}`;
+      card.innerHTML = `<div><h4>[${spec.keyHint}] ${spec.name} · ${spec.role}</h4><p>${spec.perkText}</p></div><button class="btn-small" ${cur ? 'disabled' : ''}>${cur ? 'ACTIVE' : 'BOARD'}</button>`;
+      card.addEventListener('click', () => { if (!cur) callbacks.onSelectShip?.(spec.id); });
+      elShipCards.appendChild(card);
+    });
+    elUpgradeCards.innerHTML = '';
+    SHIP_UPGRADES.forEach((upg) => {
+      const owned = campaign.upgrades.has(upg.id), ok = campaign.surveyDataTB >= upg.costTB, card = document.createElement('div');
+      card.className = `hangar-card${owned ? ' active' : ''}`;
+      card.innerHTML = `<div><h4>${upg.name} (${upg.costTB} TB)</h4><p>${upg.summary}</p></div><button class="btn-small" ${owned || !ok ? 'disabled' : ''}>${owned ? 'INSTALLED' : 'INSTALL'}</button>`;
+      card.addEventListener('click', () => { if (!owned && ok) callbacks.onBuyUpgrade?.(upg.id); });
+      elUpgradeCards.appendChild(card);
+    });
+  }
+
+  function renderMiniGravityRadar(flight, sectorRuntime) {
+    if (!radarCtx || !radarCanvas) return;
+    const w = radarCanvas.width, h = radarCanvas.height, cx = w * 0.5, cy = h * 0.5;
+    radarCtx.clearRect(0, 0, w, h);
+    radarCtx.strokeStyle = 'rgba(84, 212, 255, 0.25)'; radarCtx.lineWidth = 1;
+    for (const rFrac of [0.35, 0.7, 0.96]) { radarCtx.beginPath(); radarCtx.arc(cx, cy, cx * rFrac, 0, Math.PI * 2); radarCtx.stroke(); }
+    radarCtx.strokeStyle = 'rgba(118, 244, 255, 0.42)';
+    radarCtx.beginPath(); radarCtx.moveTo(cx - 24, cy - 36); radarCtx.lineTo(cx, cy); radarCtx.lineTo(cx + 24, cy - 36); radarCtx.stroke();
+    const cosY = Math.cos(flight.yaw), sinY = Math.sin(flight.yaw), scale = (cx - 10) / 760;
+    const projectBlip = (wx, wz) => {
+      const dx = wx - flight.position.x, dz = wz - flight.position.z;
+      const px = cx + (dx * cosY - dz * sinY) * scale, py = cy + (dx * sinY + dz * cosY) * scale;
+      const dist = Math.hypot(px - cx, py - cy);
+      return dist > cx - 8 ? [cx + ((px - cx) * (cx - 8)) / dist, cy + ((py - cy) * (cx - 8)) / dist] : [px, py];
+    };
+
+    const drawDot = (wx, wz, rad, fill, stroke = false) => {
+      const [bx, by] = projectBlip(wx, wz);
+      radarCtx.beginPath(); radarCtx.arc(bx, by, rad, 0, Math.PI * 2);
+      if (stroke) { radarCtx.strokeStyle = fill; radarCtx.lineWidth = 2; radarCtx.stroke(); }
+      else { radarCtx.fillStyle = fill; radarCtx.fill(); }
+    };
+    for (const p of sectorRuntime.planets) drawDot(p.data.position[0], p.data.position[2], 5.5, p.data.kind === 'singularity' ? '#ff9838' : '#3ad6ff');
+    if (sectorRuntime.station) {
+      const [sx, sy] = projectBlip(sectorRuntime.station.data.position[0], sectorRuntime.station.data.position[2]);
+      radarCtx.fillStyle = '#ffffff'; radarCtx.fillRect(sx - 4, sy - 4, 8, 8);
+    }
+    for (const sat of sectorRuntime.satellites) drawDot(sat.data.position[0], sat.data.position[2], 3.5, sat.data.repaired ? '#4affc4' : '#ff4d4d');
+    for (const gate of sectorRuntime.stargates) drawDot(gate.data.position[0], gate.data.position[2], 6, gate.data.active ? '#7afcff' : '#ffaa44', true);
+
+    // Player ship center chevron
+    radarCtx.fillStyle = '#ffffff';
+    radarCtx.beginPath();
+    radarCtx.moveTo(cx, cy - 5);
+    radarCtx.lineTo(cx + 4, cy + 4);
+    radarCtx.lineTo(cx - 4, cy + 4);
+    radarCtx.closePath();
+    radarCtx.fill();
+  }
+
+  return {
+    get isStationOpen() {
+      return dockedOpen;
+    },
+    setStationModalOpen(open, campaign) {
+      dockedOpen = open;
+      if (elStationModal) elStationModal.classList.toggle('hidden', !open);
+      if (open && campaign) rebuildStationCards(campaign);
+    },
+    refreshStationCards: rebuildStationCards,
+    updateExpeditionHud(campaign, flight, sectorRuntime, droneBay, contextText, nearestTargetText) {
+      const spec = campaign.shipSpec;
+      elShipName.textContent = spec.name;
+      elShipRole.textContent = spec.role;
+
+      const fuelPct = Math.round((campaign.fuel / spec.maxFuel) * 100);
+      elFuelText.textContent = `${fuelPct}% · ${flight.fuelNetRate >= 0 ? '+' : ''}${flight.fuelNetRate.toFixed(1)}/s`;
+      elFuelFill.style.width = `${Math.max(0, Math.min(100, fuelPct))}%`;
+      elFuelFill.classList.toggle('low', fuelPct < 25);
+
+      const hullPct = Math.round((campaign.hull / spec.maxHull) * 100);
+      elHullText.textContent = flight.inHazardName ? `${hullPct}% · THERMAL ALERT` : `${hullPct}% · NOMINAL`;
+      elHullFill.style.width = `${Math.max(0, Math.min(100, hullPct))}%`;
+
+      elDataValue.textContent = `${campaign.surveyDataTB.toLocaleString('en-US')} TB`;
+      elCycleValue.textContent = `CYCLE ${campaign.cycle.toFixed(1)}`;
+      elPillDrones.textContent = droneBay.isDeployed ? `DRONES ACTIVE ×${droneBay.activeCount}` : 'DRONES STANDBY [F]';
+      elPillDrones.className = droneBay.isDeployed ? 'pill' : 'pill pill-dim';
+      elPillDrift.textContent = flight.inertialDrift ? 'INERTIAL DRIFT [0 FUEL]' : 'NEWTONIAN ASSIST';
+      elPillDrift.className = flight.inertialDrift ? 'pill pill-gold' : 'pill pill-dim';
+      elPillSlingshot.className = flight.slingshotMultiplier > 1.06 ? 'pill pill-gold' : 'pill pill-hidden';
+      if (flight.slingshotMultiplier > 1.06) elPillSlingshot.textContent = `SLINGSHOT ×${flight.slingshotMultiplier.toFixed(2)}`;
+
+      const secMeta = sectorRuntime.layout.meta;
+      elSectorName.textContent = secMeta.name;
+      elSectorMult.textContent = `${secMeta.dataMultiplier.toFixed(1)}× SURVEY DATA`;
+
+      const gate = sectorRuntime.stargates[sectorRuntime.stargates.length - 1];
+      if (gate) {
+        const gDist = Math.round(flight.position.distanceTo(gate.root.position));
+        elWaypoint.textContent = gate.data.active ? `${gate.data.name.split('→')[0].trim()} · ${gDist}m` : `GATE LOCKED · REPAIR RELAY (${gDist}m)`;
+      }
+
+      elSpeedValue.textContent = `${Math.round(flight.speed)}`;
+      elThrottleLabel.textContent = flight.boosting ? 'OVERDRIVE BOOST' : `THR ${Math.round(Math.min(1, flight.throttle) * 100)}%`;
+      elTargetReadout.textContent = nearestTargetText;
+      elContextPrompt.textContent = contextText || '';
+      elContextPrompt.classList.toggle('hidden', !contextText);
+
+      const fp = `${campaign.discoveredSiteIds.size}:${campaign.discoveryLog[0]?.title || ''}:${campaign.discoveryLog.length}`;
+      if (fp !== lastLogFingerprint && elLogList) {
+        lastLogFingerprint = fp;
+        elLogCount.textContent = `${campaign.discoveredSiteIds.size} / ${TOTAL_DISCOVERY_SITES} SITES`;
+        elLogList.innerHTML = campaign.discoveryLog.slice(0, 4).map((e) => `<li class="discovery-item${e.major ? ' major' : ''}"><b>[C${e.cycle}] ${e.title}:</b> ${e.detail}</li>`).join('');
+      }
+      renderMiniGravityRadar(flight, sectorRuntime);
+    },
+    renderScanLockReticles(activeLocks, shipPos, camera) {
+      for (let i = 0; i < reticleEls.length; i++) {
+        const el = reticleEls[i];
+        const lock = activeLocks[i];
+        if (!lock) {
+          el.classList.add('hidden');
+          continue;
+        }
+        tmpHudProj.copy(lock.pos).project(camera);
+        if (tmpHudProj.z > 1 || Math.abs(tmpHudProj.x) > 0.92 || Math.abs(tmpHudProj.y) > 0.86) {
+          el.classList.add('hidden');
+          continue;
+        }
+        const sx = (tmpHudProj.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-tmpHudProj.y * 0.5 + 0.5) * window.innerHeight;
+        // Keep center screen reticle zone clear of corner HUD cards
+        if ((sx < 340 && sy < 250) || (sx > window.innerWidth - 375 && sy > window.innerHeight - 235)) {
+          el.classList.add('hidden');
+          continue;
+        }
+        const dist = Math.round(shipPos.distanceTo(lock.pos));
+        el.classList.remove('hidden');
+        el.style.left = `${sx.toFixed(0)}px`;
+        el.style.top = `${sy.toFixed(0)}px`;
+        el.innerHTML = `<span class="ret-box"></span><span class="ret-txt">${lock.label} · ${dist}m · <em>${lock.yieldTag}</em></span>`;
+      }
+    },
+  };
+}

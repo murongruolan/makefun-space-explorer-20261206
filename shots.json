@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=1" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=1" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=1" }
+  { "name": "1-cover-gate-survey.jpg", "query": "?shot=cover&seed=20261206" },
+  { "name": "2-sector-nav-chart.jpg", "query": "?shot=chart&seed=20261206" },
+  { "name": "3-station-hangar-drones.jpg", "query": "?shot=station&seed=20261206" },
+  { "name": "4-singularity-relic.jpg", "query": "?shot=singularity&seed=20261206" }
 ]

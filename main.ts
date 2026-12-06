@@ -1,23 +1,82 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// HELIOPAUSE: THE THREE GATES — Make.fun Space Exploration Entrypoint (Node 22, standard library only).
+// Copies static offline 3D WebGL files under game/ and real browser screenshots under screenshots/ to /output,
+// validates screenshot binary dimensions & offline module tree, and writes /output/dossier.json via buildDossier.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// Serve locally with `node serve.ts`, then open http://localhost:8080.
+// Outside the grader container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
+
+function inspectScreenshotBounds(shotsFolder: string): string[] {
+  const issues: string[] = [];
+  if (!existsSync(shotsFolder)) return issues;
+  const names = readdirSync(shotsFolder, { withFileTypes: true })
+    .filter((d) => d.isFile() && !d.name.startsWith('.'))
+    .map((d) => d.name)
+    .sort();
+
+  for (const name of names) {
+    const buf = readFileSync(join(shotsFolder, name));
+    let width = 0;
+    let height = 0;
+    if (buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      width = buf.readUInt32BE(16);
+      height = buf.readUInt32BE(20);
+    } else if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+      let off = 2;
+      while (off + 8 < buf.length) {
+        if (buf[off] !== 0xff) {
+          off++;
+          continue;
+        }
+        const marker = buf[off + 1]!;
+        if (marker === 0xff) {
+          off++;
+          continue;
+        }
+        if (marker === 0xd8 || marker === 0xd9) {
+          off += 2;
+          continue;
+        }
+        const segLen = buf.readUInt16BE(off + 2);
+        if (segLen < 2 || off + 2 + segLen > buf.length) break;
+        if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7)) {
+          height = buf.readUInt16BE(off + 5);
+          width = buf.readUInt16BE(off + 7);
+          break;
+        }
+        off += 2 + segLen;
+      }
+    }
+    if (width > 0 && height > 0) {
+      const longSide = Math.max(width, height);
+      const shortSide = Math.min(width, height);
+      if (longSide > 1280 || shortSide < 480) {
+        issues.push(`screenshots/${name} has dimensions ${width}x${height} (expected long <= 1280 and short >= 480)`);
+      }
+    }
+  }
+  return issues;
+}
+
+function verifyOfflineEntryHtml(indexPath: string): string[] {
+  if (!existsSync(indexPath)) return [];
+  const html = readFileSync(indexPath, 'utf8');
+  const problems: string[] = [];
+  if (!html.includes('href="data:,"')) {
+    problems.push('game/index.html should declare a data: favicon to prevent 404 requests');
+  }
+  if (/(?:src|href)\s*=\s*["']https?:\/\//i.test(html)) {
+    problems.push('game/index.html contains an external http(s) asset reference');
+  }
+  return problems;
+}
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -26,6 +85,15 @@ mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+const preflightIssues = [
+  ...verifyOfflineEntryHtml(join(out, 'game', 'index.html')),
+  ...inspectScreenshotBounds(join(out, 'screenshots')),
+];
+if (preflightIssues.length > 0) {
+  for (const issue of preflightIssues) console.error(`main.ts preflight: ${issue}`);
+  process.exitCode = 1;
+}
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game

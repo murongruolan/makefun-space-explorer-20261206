@@ -1,79 +1,95 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// Deterministic ?shot= showcase staging helper for real 1280x800 WebGL browser screenshots.
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
-
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
-    }
-  }
-  return Infinity;
+export function parseShotQueryParams() {
+  const params = new URLSearchParams(window.location.search);
+  const shot = params.get('shot') || '';
+  const seed = Number(params.get('seed') || 20261206) || 20261206;
+  return { shot, seed, isShotMode: Boolean(shot) };
 }
 
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
-  }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
-    }
-  }
-  return best;
-}
+export function applyDeterministicShotStaging(shotName, api) {
+  if (!shotName || !api) return false;
+  const { campaign, flight, input, droneBay, scanner, starChart, recordDiscovery, stepSim } = api;
 
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
-export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+  if (shotName === 'cover' || shotName === 'start') {
+    campaign.unlockedGates.add('gate_alpha_to_1');
+    campaign.repairedRelayIds.add('sat_cryo_01');
+    api.selectShip('astraea');
+    api.loadSector(0);
+    const rt = api.getSectorRuntime();
+    rt.stargates[0]?.ignite();
+    if (rt.resourceNodes[1]) rt.resourceNodes[1].root.position.set(18, 11, -238);
+    if (rt.resourceNodes[0]) rt.resourceNodes[0].root.position.set(162, 14, -310);
+
+    campaign.elapsedSeconds = 365;
+    recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
+    recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Fluid vortex open to Sector II (2.0x Data)', 130, true);
+    recordDiscovery(campaign, 'site_vesper_moon', 'Vesper Slingshot Well', 'Calibrated +48 m/s orbital gravity assist', 95, false);
+    campaign.surveyDataTB = 1480;
+    campaign.fuel = 118;
+
+    flight.position.set(16, 15, -138); flight.yaw = -0.5; flight.pitch = 0.02; flight.velocity.set(22, 0, -48);
+    flight.orbitActive = true; flight.orbitYaw = 0.08; flight.orbitPitch = 0.11; input.keys.add('KeyW');
+    droneBay.toggleDeploy(true, flight.position);
+    scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
+    for (let i = 0; i < 24; i++) stepSim(1 / 30);
+    input.keys.add('KeyA');
+    for (let i = 0; i < 5; i++) stepSim(1 / 30);
+    return true;
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+
+  if (shotName === 'chart' || shotName === 'play') {
+    ['ramscoop', 'slingshot_nav'].forEach((u) => campaign.upgrades.add(u));
+    ['gate_alpha_to_1', 'gate_beta_to_2'].forEach((g) => campaign.unlockedGates.add(g));
+    campaign.repairedRelayIds.add('sat_neb_1');
+    ['site_kaelen_iv', 'site_vesper_moon', 'sat_cryo_01', 'site_gate_alpha', 'site_nyx_prime', 'site_dyson_relay_ring', 'sat_neb_1'].forEach((id) => campaign.discoveredSiteIds.add(id));
+    campaign.surveyDataTB = 1920; campaign.elapsedSeconds = 540;
+    api.selectShip('astraea'); api.loadSector(1);
+    flight.position.set(-48, 12, 82); flight.yaw = -0.35; campaign.fuel = 108;
+    campaign.waypointTarget = { sectorIndex: 1, name: 'Astral Stargate Beta → Amber Singularity', position: [148, 18, -428] };
+    starChart.toggle(true, 1);
+    for (let i = 0; i < 8; i++) stepSim(1 / 30);
+    return true;
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+
+  if (shotName === 'station') {
+    campaign.upgrades.add('ramscoop');
+    api.selectShip('swiftwing'); api.loadSector(0);
+    const rt = api.getSectorRuntime();
+    if (rt.satellites[0]) rt.satellites[0].root.position.set(-138, 13, 162);
+    campaign.elapsedSeconds = 215;
+    recordDiscovery(campaign, 'site_wreck_vanguard', 'Probe Wreck Vanguard-04', 'Salvaged deep-space flight recorder', 150, true);
+    campaign.surveyDataTB = 960; campaign.fuel = 94;
+    flight.position.set(-86, 13, 242); flight.yaw = 0.72; flight.pitch = -0.02; flight.velocity.set(-28, 0, -36);
+    flight.orbitActive = true; flight.orbitYaw = -0.08; flight.orbitPitch = 0.1; input.keys.add('KeyW');
+    droneBay.toggleDeploy(true, flight.position);
+    for (let i = 0; i < 25; i++) stepSim(1 / 30);
+    input.keys.add('KeyD');
+    for (let i = 0; i < 5; i++) stepSim(1 / 30);
+    return true;
+  }
+
+  if (shotName === 'singularity' || shotName === 'end') {
+    ['ramscoop', 'drone_overclock', 'corona_carapace'].forEach((u) => campaign.upgrades.add(u));
+    api.selectShip('heliopause'); api.loadSector(2);
+    const rt = api.getSectorRuntime();
+    if (rt.resourceNodes[0]) rt.resourceNodes[0].root.position.set(14, 15, -218);
+    campaign.elapsedSeconds = 890;
+    ['site_kaelen_iv', 'site_vesper_moon', 'sat_cryo_01', 'site_gate_alpha', 'site_nyx_prime', 'site_dyson_relay_ring', 'sat_neb_1', 'site_gate_beta', 'sat_sing_01'].forEach((id) => campaign.discoveredSiteIds.add(id));
+    recordDiscovery(campaign, 'site_pyre_ix', 'Pyre-IX Magma World', 'Mapped volcanic crust fissures', 340, false);
+    recordDiscovery(campaign, 'site_amber_singularity', 'Helios-Omega Singularity', 'Sampled relativistic Hawking disk', 460, true);
+    recordDiscovery(campaign, 'site_prime_vault', 'Prime Precursor Vault', 'Unlocked Omega Astrolabe Archive!', 650, true);
+    rt.planets.forEach((p) => { p.data.discovered = true; });
+    rt.megastructures.forEach((m) => { m.data.discovered = true; });
+    campaign.surveyDataTB = 3640; campaign.fuel = 148; campaign.hull = 152;
+    flight.position.set(34, 24, -88); flight.yaw = -0.24; flight.pitch = -0.02; flight.velocity.set(12, 0, -52);
+    flight.orbitActive = true; flight.orbitYaw = 0.08; flight.orbitPitch = 0.14; input.keys.add('KeyW');
+    droneBay.toggleDeploy(true, flight.position);
+    scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
+    for (let i = 0; i < 24; i++) stepSim(1 / 30);
+    input.keys.add('KeyA');
+    for (let i = 0; i < 5; i++) stepSim(1 / 30);
+    return true;
+  }
+  return false;
 }

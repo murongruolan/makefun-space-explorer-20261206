@@ -1,0 +1,171 @@
+// Newtonian propulsion, inertial drift, planetary gravity-well slingshot boosts, ramscoop & 3rd-person chase camera.
+
+import * as THREE from 'three';
+import { GAME_CONFIG } from './config.js';
+
+const tmpVecA = new THREE.Vector3();
+const tmpVecB = new THREE.Vector3();
+const tmpForward = new THREE.Vector3();
+
+export function createFlightState(shipSpec, spawnPos = [0, 12, 220], spawnYaw = 0) {
+  return {
+    position: new THREE.Vector3(spawnPos[0], spawnPos[1], spawnPos[2]),
+    velocity: new THREE.Vector3(0, 0, 0),
+    yaw: spawnYaw, pitch: 0, visualRoll: 0, throttle: 0,
+    boosting: false, inertialDrift: false, braking: false,
+    yawInput: 0, pitchInput: 0, speed: 0,
+    slingshotMultiplier: 1.0, slingshotBodyName: '', fuelNetRate: 0, inHazardName: '',
+    orbitYaw: 0, orbitPitch: 0.22, orbitActive: false,
+  };
+}
+
+export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, dt) {
+  let bestBoost = 1.0;
+  let activeBody = '';
+  const navBonus = upgrades.has('slingshot_nav') ? 1.45 : 1.0;
+
+  for (const bodyObj of planets) {
+    const p = bodyObj.data;
+    if (!p.slingshotRadius) continue;
+    tmpVecA.set(p.position[0], p.position[1], p.position[2]).sub(flight.position);
+    const dist = tmpVecA.length();
+    const minSafe = p.radius + 18;
+
+    // Soft planetary surface repulsion so ship never clips inside planets
+    if (dist < minSafe && dist > 0.001) {
+      tmpVecB.copy(tmpVecA).normalize().multiplyScalar(-1);
+      flight.position.set(p.position[0], p.position[1], p.position[2]).addScaledVector(tmpVecB, minSafe);
+      flight.velocity.addScaledVector(tmpVecB, 42 * dt);
+      continue;
+    }
+
+    if (dist < p.slingshotRadius && dist >= minSafe) {
+      const wellFactor = 1.0 - (dist - minSafe) / Math.max(1, p.slingshotRadius - minSafe);
+      const dirToPlanet = tmpVecA.normalize();
+
+      // Gentle inward gravitational curvature
+      flight.velocity.addScaledVector(dirToPlanet, p.gravityStrength * 0.42 * wellFactor * dt);
+
+      // Tangential slingshot acceleration along ship's orbital motion!
+      const speed = flight.velocity.length();
+      if (speed > 8) {
+        tmpVecB.copy(flight.velocity).divideScalar(speed);
+        const tangency = 1.0 - Math.abs(tmpVecB.dot(dirToPlanet));
+        const slingAccel =
+          p.gravityStrength * 0.92 * wellFactor * (0.35 + 0.65 * tangency) * shipSpec.slingshotBonus * navBonus;
+        flight.velocity.addScaledVector(tmpVecB, slingAccel * dt);
+        const mult = 1.0 + 0.65 * wellFactor * shipSpec.slingshotBonus * navBonus;
+        if (mult > bestBoost) {
+          bestBoost = mult;
+          activeBody = p.name;
+        }
+      }
+    }
+  }
+
+  flight.slingshotMultiplier = THREE.MathUtils.lerp(flight.slingshotMultiplier, bestBoost, Math.min(1, dt * 5));
+  flight.slingshotBodyName = activeBody;
+}
+
+export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt) {
+  const shipSpec = campaign.shipSpec, upgrades = campaign.upgrades;
+  const yawCmd = (input.keys.has('KeyA') || input.keys.has('ArrowLeft') ? 1 : 0) - (input.keys.has('KeyD') || input.keys.has('ArrowRight') ? 1 : 0);
+  const keyPitch = (input.keys.has('ArrowUp') || input.keys.has('KeyQ') ? 1 : 0) - (input.keys.has('ArrowDown') ? 1 : 0);
+  const pitchCmd = THREE.MathUtils.clamp(keyPitch + (!flight.orbitActive ? -input.mouseSteerY * 0.75 : 0), -1, 1);
+
+  flight.yawInput = yawCmd; flight.pitchInput = pitchCmd;
+  flight.yaw += yawCmd * shipSpec.turnRate * dt;
+  flight.pitch = THREE.MathUtils.clamp(flight.pitch + pitchCmd * 1.35 * dt, -0.58, 0.58);
+  if (Math.abs(pitchCmd) < 0.05) flight.pitch = THREE.MathUtils.lerp(flight.pitch, 0, Math.min(1, dt * 1.8));
+  flight.visualRoll = THREE.MathUtils.lerp(flight.visualRoll, yawCmd * 0.46, Math.min(1, dt * 6.5));
+
+  const cosP = Math.cos(flight.pitch);
+  tmpForward.set(-Math.sin(flight.yaw) * cosP, Math.sin(flight.pitch), -Math.cos(flight.yaw) * cosP).normalize();
+
+  const thrustHeld = input.keys.has('KeyW'), brakeHeld = input.keys.has('KeyS') || input.keys.has('KeyX');
+  const boostHeld = (input.keys.has('ShiftLeft') || input.keys.has('ShiftRight')) && campaign.fuel > 1.0;
+  flight.braking = brakeHeld; flight.boosting = thrustHeld && boostHeld;
+
+  const maxCruise = shipSpec.maxSpeed * (upgrades.has('slingshot_nav') ? 1.25 : 1.0) * (flight.boosting ? 1.48 : 1.0) * flight.slingshotMultiplier;
+  let fuelDelta = 0;
+
+  if (thrustHeld && campaign.fuel > 0) {
+    flight.throttle = THREE.MathUtils.lerp(flight.throttle, flight.boosting ? 1.35 : 1.0, Math.min(1, dt * 6));
+    flight.velocity.addScaledVector(tmpForward, shipSpec.thrust * (flight.boosting ? 1.62 : 1.0) * dt);
+    fuelDelta -= shipSpec.fuelBurnRate * (flight.boosting ? 1.85 : 1.0);
+  } else if (thrustHeld) {
+    flight.throttle = 0.28;
+    flight.velocity.addScaledVector(tmpForward, shipSpec.thrust * 0.34 * dt);
+  } else {
+    flight.throttle = THREE.MathUtils.lerp(flight.throttle, 0, Math.min(1, dt * 5));
+  }
+
+  if (brakeHeld) {
+    flight.velocity.multiplyScalar(Math.max(0, 1.0 - 2.4 * dt)).addScaledVector(tmpForward, -shipSpec.thrust * 0.45 * dt);
+  } else if (!thrustHeld) {
+    flight.velocity.multiplyScalar(Math.max(0, 1.0 - (flight.inertialDrift ? 0.03 : 0.32) * dt));
+  }
+
+  applyGravityWellSlingshot(flight, shipSpec, upgrades, sectorRuntime.planets, dt);
+  const spd = flight.velocity.length();
+  if (spd > maxCruise) flight.velocity.multiplyScalar(THREE.MathUtils.lerp(spd, maxCruise, Math.min(1, dt * 4)) / spd);
+  flight.position.addScaledVector(flight.velocity, dt);
+  flight.speed = flight.velocity.length();
+
+  if (sectorRuntime.station) {
+    const sPos = sectorRuntime.station.data.position;
+    tmpVecA.set(flight.position.x - sPos[0], flight.position.y - sPos[1], flight.position.z - sPos[2]);
+    if (tmpVecA.length() < 46 && tmpVecA.length() > 0.01) flight.position.set(sPos[0], sPos[1], sPos[2]).addScaledVector(tmpVecA.normalize(), 46);
+  }
+  const radialDist = flight.position.length();
+  if (radialDist > GAME_CONFIG.sectorBoundaryRadius) {
+    flight.position.multiplyScalar(GAME_CONFIG.sectorBoundaryRadius / radialDist);
+    flight.velocity.addScaledVector(flight.position.clone().normalize(), -45 * dt);
+  }
+
+  const scoopMult = upgrades.has('ramscoop') ? 2.2 : 1.0;
+  if (sectorRuntime.layout.sectorIndex === 1 && flight.speed > 18) fuelDelta += 0.55 * scoopMult;
+  for (const node of sectorRuntime.resourceNodes) {
+    if (node.data.remaining > 0.05 && node.data.kind === 'plume' && flight.position.distanceTo(node.root.position) < 68) {
+      fuelDelta += 4.2 * scoopMult;
+      node.data.remaining = Math.max(0.1, node.data.remaining - 0.04 * dt);
+    }
+  }
+  campaign.fuel = THREE.MathUtils.clamp(campaign.fuel + fuelDelta * dt, 0, shipSpec.maxFuel);
+  flight.fuelNetRate = fuelDelta;
+
+  flight.inHazardName = '';
+  const shieldMitigation = (upgrades.has('corona_carapace') ? 0.25 : 1.0) / shipSpec.thermalShieldMult;
+  for (const haz of sectorRuntime.hazards) {
+    const dist = flight.position.distanceTo(haz.root.position);
+    if (dist < haz.data.radius) {
+      flight.inHazardName = haz.data.name;
+      campaign.hull = Math.max(12, campaign.hull - haz.data.dps * (1.0 - 0.55 * (dist / haz.data.radius)) * shieldMitigation * dt);
+    }
+  }
+  if (!flight.inHazardName && campaign.hull < shipSpec.maxHull) campaign.hull = Math.min(shipSpec.maxHull, campaign.hull + 1.4 * dt);
+}
+
+export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpProgress, dt) {
+  shipAssembly.root.position.copy(flight.position);
+  shipAssembly.root.rotation.set(flight.pitch, flight.yaw, flight.visualRoll, 'YXZ');
+
+  const L = shipAssembly.spec.length, sr = Math.min(1.5, flight.speed / 130);
+  const camDist = L * (2.55 + sr * 0.55), camHeight = L * (0.86 + sr * 0.12);
+  const totalYaw = flight.yaw + flight.orbitYaw;
+  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.18;
+  const hd = camDist * Math.cos(totalPitch);
+
+  tmpVecA.set(flight.position.x + Math.sin(totalYaw) * hd, flight.position.y + camHeight + Math.sin(totalPitch) * camDist * 0.45, flight.position.z + Math.cos(totalYaw) * hd);
+  camera.position.lerp(tmpVecA, Math.min(1, dt * 8.5));
+
+  const la = flight.orbitActive ? 0 : L * 1.45, cosP = Math.cos(flight.pitch);
+  tmpVecB.set(flight.position.x - Math.sin(flight.yaw) * cosP * la, flight.position.y + L * 0.14 + Math.sin(flight.pitch) * la, flight.position.z - Math.cos(flight.yaw) * cosP * la);
+  camera.lookAt(tmpVecB);
+
+  const targetFov = warpProgress > 0 ? 60 + Math.sin(warpProgress * Math.PI) * 34 : 58 + sr * 7.5;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8));
+    camera.updateProjectionMatrix();
+  }
+}
