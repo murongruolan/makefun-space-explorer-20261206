@@ -1,6 +1,6 @@
 [
-  { "name": "1-cover-gate-survey.jpg", "query": "?shot=cover&seed=20261206" },
-  { "name": "2-sector-nav-chart.jpg", "query": "?shot=chart&seed=20261206" },
-  { "name": "3-station-hangar-drones.jpg", "query": "?shot=station&seed=20261206" },
-  { "name": "4-singularity-relic.jpg", "query": "?shot=singularity&seed=20261206" }
+  { "name": "1-cover-heliopause.jpg", "query": "?shot=cover&seed=20261206" },
+  { "name": "2-cockpit-survey.jpg", "query": "?shot=cockpit&seed=20261206" },
+  { "name": "3-sector-chart.jpg", "query": "?shot=chart&seed=20261206" },
+  { "name": "4-singularity-vault.jpg", "query": "?shot=singularity&seed=20261206" }
 ]

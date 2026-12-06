@@ -3,10 +3,17 @@
 import * as THREE from 'three';
 import { GAME_CONFIG, PLAYABLE_SHIPS } from './config.js';
 import { createSeededRng } from './rng.js';
+import { buildDeepNebulaAndStars } from './render/nebulaSky.js';
+import { createRealisticPlanetAssembly } from './render/planetShader.js';
+import { createDualPassSkyLayer } from './render/skyLayer.js';
+import { createHdrPostPipeline } from './render/postfx.js';
+import { createBridgeCockpitRig } from './render/cockpit.js';
+import { parseBinaryGlbBuffer } from './render/glbLoader.js';
+import { MODEL_REGISTRY, modelsReady } from './modelRegistry.js';
 import { generateStarSectorLayout } from './sectorGen.js';
-import { createPlayableShipAssembly } from './shipMesh.js';
+import { createPlayableShipAssembly, setShipNebulaRimColor } from './shipMesh.js';
 import { buildMeridianArkStation, buildOrbitalRelaySatellite, buildPrecursorMegastructure } from './structures.js';
-import { buildSectorBackdrop, buildCelestialBodyMesh, buildResourceNodeMesh, buildHazardFieldMesh } from './celestialBodies.js';
+import { buildCelestialBodyMesh, buildResourceNodeMesh, buildHazardFieldMesh } from './celestialBodies.js';
 import { createFlightState, stepNewtonianFlightDynamics, syncShipTransformAndCamera } from './physics.js';
 import { createAutonomousDroneBay } from './drones.js';
 import { createHolographicPulseScanner } from './scanner.js';
@@ -25,12 +32,11 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18;
+renderer.toneMapping = THREE.NoToneMapping;
 mountEl.appendChild(renderer.domElement);
 
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.6, 5200);
-const ambientLight = new THREE.AmbientLight(0x5c84b4, 1.08), sunLight = new THREE.DirectionalLight(0xe8f6ff, 2.4);
-sunLight.position.set(420, 320, 380); scene.add(ambientLight, sunLight);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 9500);
+const skyLayer = createDualPassSkyLayer(scene, seed), postfx = createHdrPostPipeline(renderer), cockpitRig = createBridgeCockpitRig();
 
 const campaign = createExpeditionCampaignState('astraea'), audio = createSciFiAudioEngine(isShotMode);
 const callouts = createFloatingCalloutManager(document.getElementById('floating-callouts'));
@@ -62,15 +68,13 @@ function loadStarSector(sectorIndex, customSpawn = null) {
   const layout = generateStarSectorLayout(sectorIndex, seed, campaign);
   sectorGroup = new THREE.Group(); scene.add(sectorGroup);
 
-  ambientLight.color.setHex(layout.meta.ambientColor);
-  sunLight.color.setHex(layout.meta.sunColor);
-  sunLight.position.set(layout.meta.sunDirection[0] * 600, layout.meta.sunDirection[1] * 600, layout.meta.sunDirection[2] * 600);
-  scene.fog = new THREE.FogExp2(layout.meta.fogColor, 0.00018);
-  sectorGroup.add(buildSectorBackdrop(layout.meta, seed));
+  skyLayer.loadSectorSky(sectorIndex);
+  setShipNebulaRimColor(skyLayer.rimColor);
+  scene.fog = new THREE.FogExp2(layout.meta.fogColor, 0.000085);
 
   const station = layout.station ? buildMeridianArkStation(layout.station) : null;
   if (station) sectorGroup.add(station.root);
-  const spawnList = (arr, fn) => arr.map((item) => { const b = fn(item, seed); sectorGroup.add(b.root); return b; });
+  const spawnList = (arr, fn) => arr.map((item) => { const b = fn(item, seed, skyLayer.sunDir); sectorGroup.add(b.root); return b; });
 
   sectorRuntime = {
     layout, station,
@@ -160,6 +164,14 @@ function executeContextAction() {
   }
 }
 
+  function setCockpitView(flag) {
+    const next = cockpitRig.setActive(flag);
+    flight.cockpitMode = next;
+    hud.setCockpitMode(next);
+    if (next) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay);
+    return next;
+  }
+
 window.addEventListener('keydown', (ev) => {
   audio.unlockOnGesture(); input.keys.add(ev.code);
   if (ev.code === 'ControlLeft' || ev.code === 'ControlRight') { input.ctrlHeld = true; flight.orbitActive = false; releasePointerLock(); syncFlightCursor(); return; }
@@ -172,6 +184,7 @@ window.addEventListener('keydown', (ev) => {
     if (hud.isStationOpen) hud.setStationModalOpen(false, campaign);
     releasePointerLock(); syncFlightCursor();
   } else if (ev.code === 'KeyC') flight.inertialDrift = !flight.inertialDrift;
+  else if (ev.code === 'KeyV') { if (!hud.isStationOpen && !starChart.isOpen) setCockpitView(); }
   else if (ev.code === 'KeyR') { droneBay.toggleDeploy(undefined, flight.position); audio.playDroneToggle(); }
   else if (ev.code === 'Space') {
     ev.preventDefault();
@@ -196,7 +209,10 @@ window.addEventListener('contextmenu', (ev) => ev.preventDefault());
 renderer.domElement.addEventListener('mousedown', (ev) => {
   audio.unlockOnGesture();
   if (isShotMode || hud.isStationOpen || starChart.isOpen || ev.ctrlKey || input.ctrlHeld) return;
-  if (ev.button === 0 && document.pointerLockElement !== renderer.domElement) { try { renderer.domElement.requestPointerLock?.(); } catch {} syncFlightCursor(); }
+  if (ev.button === 0 && document.pointerLockElement !== renderer.domElement) {
+    try { Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch {}
+    syncFlightCursor();
+  }
   else if (ev.button === 2) { flight.orbitActive = true; input.lastX = ev.clientX; input.lastY = ev.clientY; }
 });
 window.addEventListener('mouseup', (ev) => { if (ev.button === 2) { flight.orbitActive = false; flight.orbitYaw = 0; } });
@@ -224,12 +240,14 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  postfx.setSize(window.innerWidth, window.innerHeight);
 });
 
 // Initialize Vessel & Sector I
 mountPlayableVessel('astraea');
 loadStarSector(0);
 syncShipTransformAndCamera(shipAssembly, camera, flight, 0, 1.0);
+skyLayer.syncAndStep(camera, sectorRuntime, 0.016, 0);
 
 let elapsed = 0, lastNow = performance.now();
 
@@ -257,7 +275,7 @@ function stepSimulation(dt) {
   for (const part of shipAssembly.spinParts) part.mesh.rotation[part.axis] += (part.baseSpeed + (scanner.isScanning ? part.scanBoost : 0)) * dt;
   if (sectorRuntime.station) sectorRuntime.station.update(dt, elapsed);
   for (const list of [sectorRuntime.planets, sectorRuntime.hazards, sectorRuntime.satellites, sectorRuntime.megastructures, sectorRuntime.stargates, sectorRuntime.resourceNodes]) {
-    for (const item of list) item.update(dt, elapsed);
+    for (const item of list) item.update(dt, elapsed, flight.position);
   }
 
   droneBay.updateAutonomousSurveyDrones(flight.position, sectorRuntime, campaign, recordExpeditionDiscovery, callouts, audio, dt, elapsed);
@@ -265,6 +283,9 @@ function stepSimulation(dt) {
 
   const warpProg = warpState.active ? Math.min(1, warpState.timer / warpState.duration) : 0;
   syncShipTransformAndCamera(shipAssembly, camera, flight, warpProg, dt);
+  skyLayer.syncAndStep(camera, sectorRuntime, dt, elapsed);
+  cockpitRig.update(camera, skyLayer.sunDir, campaign, flight, sectorRuntime, droneBay, dt);
+  plumeRig.wakeLines.visible = !flight.cockpitMode;
   plumeRig.update(flight, dt, elapsed); rcsRig.update(flight, elapsed);
   warpTunnel.update(camera, warpProg, elapsed); callouts.update(camera, dt);
   audio.updateEngineHum(flight.throttle, flight.speed, flight.slingshotMultiplier);
@@ -285,15 +306,19 @@ function stepSimulation(dt) {
 }
 
 if (isShotMode) {
-  applyDeterministicShotStaging(shot, {
-    loadSector: loadStarSector, selectShip: mountPlayableVessel, getSectorRuntime: () => sectorRuntime,
-    droneBay, scanner, starChart, flight, input, campaign, rng, recordDiscovery: recordExpeditionDiscovery, stepSim: stepSimulation,
+  modelsReady.then(() => {
+    applyDeterministicShotStaging(shot, {
+      loadSector: loadStarSector, selectShip: mountPlayableVessel, setCockpit: setCockpitView, cockpitRig, getSectorRuntime: () => sectorRuntime,
+      droneBay, scanner, starChart, callouts, flight, input, campaign, rng, recordDiscovery: recordExpeditionDiscovery, stepSim: stepSimulation,
+    });
+    if (cockpitRig.isActive) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay);
+    postfx.render(skyLayer, scene, camera, elapsed, cockpitRig);
+    window.__SHOT_READY = true;
   });
-  renderer.render(scene, camera);
 } else {
   const animate = (now) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)); lastNow = now;
-    stepSimulation(dt); renderer.render(scene, camera); requestAnimationFrame(animate);
+    stepSimulation(dt); postfx.render(skyLayer, scene, camera, elapsed, cockpitRig); requestAnimationFrame(animate);
   };
   requestAnimationFrame(animate);
 }

@@ -6,17 +6,17 @@ import { createRadialGlowSprite } from './shipMesh.js';
 const tmpDir = new THREE.Vector3(), tmpMid = new THREE.Vector3(), upAxis = new THREE.Vector3(0, 1, 0);
 
 export function buildAutonomousDroneMesh(accentColor = 0x56f6ff) {
-  const S = 3.6, group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe2eef9, metalness: 0.78, roughness: 0.26, side: THREE.DoubleSide });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x20344d, metalness: 0.85, roughness: 0.24, side: THREE.DoubleSide });
+  const S = 1.65, group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xb8c4d0, metalness: 0.80, roughness: 0.30, side: THREE.DoubleSide });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x242a33, metalness: 0.85, roughness: 0.28, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(new THREE.BoxGeometry(0.28 * S, 0.2 * S, 0.45 * S), bodyMat), new THREE.Mesh(new THREE.BoxGeometry(1.0 * S, 0.045 * S, 0.24 * S), bodyMat));
   for (const side of [-1, 1]) {
     const tipPod = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * S, 0.03 * S, 0.34 * S, 6, 1), trimMat);
     tipPod.rotation.x = Math.PI / 2; tipPod.position.set(side * 0.48 * S, 0, 0.02 * S); group.add(tipPod);
   }
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085 * S, 10, 8), new THREE.MeshBasicMaterial({ color: accentColor }));
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085 * S, 10, 8), new THREE.MeshBasicMaterial({ color: accentColor, toneMapped: false }));
   eye.position.set(0, -0.02 * S, -0.24 * S);
-  const microTrail = createRadialGlowSprite(accentColor, 3.8, 3.8, 0.85);
+  const microTrail = createRadialGlowSprite(accentColor, 1.7, 1.7, 0.72);
   microTrail.position.set(0, 0, 0.28 * S);
   group.add(eye, microTrail);
   return group;
@@ -151,8 +151,8 @@ export function createAutonomousDroneBay(worldScene) {
           } else setBeamVis(false);
         } else {
           setBeamVis(false);
-          const orbitR = 14.5 + (i % 2) * 4.5;
-          d.pos.lerp(new THREE.Vector3(shipPos.x + Math.cos(ang) * orbitR, shipPos.y + 3.8 + Math.sin(elapsed * 2.5 + i) * 2.2, shipPos.z + Math.sin(ang) * orbitR), Math.min(1, dt * 5.2));
+          const orbitR = 6.2 + (i % 2) * 2.2;
+          d.pos.lerp(new THREE.Vector3(shipPos.x + Math.cos(ang) * orbitR, shipPos.y + 1.8 + Math.sin(elapsed * 2.5 + i) * 1.1, shipPos.z + Math.sin(ang) * orbitR), Math.min(1, dt * 5.2));
           d.mesh.position.copy(d.pos); d.mesh.rotation.set(0, -ang, Math.sin(elapsed * 2.6 + i) * 0.28);
         }
       }

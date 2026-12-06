@@ -65,7 +65,7 @@ function inspectScreenshotBounds(shotsFolder: string): string[] {
   return issues;
 }
 
-function verifyOfflineEntryHtml(indexPath: string): string[] {
+function verifyOfflineEntryHtml(indexPath: string, mainModulePath: string): string[] {
   if (!existsSync(indexPath)) return [];
   const html = readFileSync(indexPath, 'utf8');
   const problems: string[] = [];
@@ -74,6 +74,9 @@ function verifyOfflineEntryHtml(indexPath: string): string[] {
   }
   if (/(?:src|href)\s*=\s*["']https?:\/\//i.test(html)) {
     problems.push('game/index.html contains an external http(s) asset reference');
+  }
+  if (!existsSync(mainModulePath)) {
+    problems.push('game/src/main.js entry orchestrator is missing');
   }
   return problems;
 }
@@ -87,7 +90,7 @@ mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 
 const preflightIssues = [
-  ...verifyOfflineEntryHtml(join(out, 'game', 'index.html')),
+  ...verifyOfflineEntryHtml(join(out, 'game', 'index.html'), join(out, 'game', 'src', 'main.js')),
   ...inspectScreenshotBounds(join(out, 'screenshots')),
 ];
 if (preflightIssues.length > 0) {

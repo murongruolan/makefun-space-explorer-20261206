@@ -1,8 +1,52 @@
-// Interactive [M] 3-Sector Stargate Network & Orbital Gravity-Slingshot Trajectory Nav-Chart.
-
+// Interactive [M] 3-Sector Astrometric Stargate & Slingshot Chart with deep nebula + blackbody stellar backdrop.
 import { PLAYABLE_SHIPS, SHIP_UPGRADES, STAR_SECTORS } from './config.js';
+import { createSeededRng, fbmNoise2D } from './rng.js';
 import { generateStarSectorLayout } from './sectorGen.js';
 import { TOTAL_DISCOVERY_SITES } from './discoveries.js';
+
+const chartBackdropCache = new Map();
+
+function getNebulaChartBackdrop(w, h, sectorIndex, seed) {
+  const key = `${w}x${h}_${sectorIndex}`;
+  if (chartBackdropCache.has(key)) return chartBackdropCache.get(key);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), img = g.createImageData(w, h);
+  const pal = [
+    [[2, 5, 10], [18, 52, 74], [32, 82, 105]],
+    [[4, 2, 8], [42, 20, 66], [76, 36, 92]],
+    [[6, 3, 2], [58, 26, 12], [94, 48, 20]],
+  ][sectorIndex] || [[2, 5, 10], [18, 52, 74], [32, 82, 105]];
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const nx = x / w, ny = y / h;
+      const band = Math.exp(-Math.pow((ny - 0.52 + 0.16 * Math.sin(nx * 3.8)) * 2.6, 2.0));
+      const gas = fbmNoise2D(nx * 4.2 + sectorIndex * 2.1, ny * 3.2, 4, seed + 17);
+      const dust = 1.0 - Math.abs(fbmNoise2D(nx * 6.5, ny * 5.2 + 1.4, 3, seed + 53) * 2.0 - 1.0);
+      const dMask = Math.max(0, Math.min(0.85, (dust - 0.52) * 2.1)) * band;
+      const gMask = Math.max(0, (gas - 0.36) * 1.45) * (0.25 + 0.75 * band) * (1.0 - dMask);
+      const idx = (y * w + x) * 4;
+      img.data[idx] = Math.min(255, Math.round(pal[0][0] + pal[1][0] * gMask + pal[2][0] * gMask * 0.45));
+      img.data[idx + 1] = Math.min(255, Math.round(pal[0][1] + pal[1][1] * gMask + pal[2][1] * gMask * 0.45));
+      img.data[idx + 2] = Math.min(255, Math.round(pal[0][2] + pal[1][2] * gMask + pal[2][2] * gMask * 0.45));
+      img.data[idx + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+
+  const rng = createSeededRng(seed + (sectorIndex + 1) * 907);
+  const tints = ['#b4d2ff', '#dce9ff', '#f4f7ff', '#ffe4b8', '#ffb67a'];
+  for (let i = 0; i < 650; i++) {
+    const sx = rng.range(0, w), sy = rng.range(0, h), rVal = rng.next();
+    g.fillStyle = tints[i % 5];
+    g.globalAlpha = rVal > 0.93 ? rng.range(0.55, 0.95) : rng.range(0.08, 0.34);
+    const sz = rVal > 0.96 ? 1.8 : 0.95;
+    g.fillRect(sx, sy, sz, sz);
+  }
+  g.globalAlpha = 1.0;
+  chartBackdropCache.set(key, c);
+  return c;
+}
 
 export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayEl, seed = 20261206) {
   let open = false, inspectedSector = 0, clickTargets = [], latestCampaign = null;
@@ -31,122 +75,123 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       if (!open || !ctx || !canvasEl) return;
       latestCampaign = campaign; clickTargets = [];
       const w = canvasEl.width, h = canvasEl.height;
-      ctx.fillStyle = '#030a18'; ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(72, 194, 246, 0.11)'; ctx.lineWidth = 1;
-      for (let x = 48; x < w; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-      for (let y = 48; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-      const drawLabel = (str, x, y, col = '#ffffff', size = 12, bold = true) => { ctx.fillStyle = col; ctx.font = `${bold ? 'bold ' : ''}${size}px "Segoe UI", sans-serif`; ctx.fillText(str, x, y); };
+      ctx.drawImage(getNebulaChartBackdrop(w, h, inspectedSector, seed), 0, 0);
+      ctx.strokeStyle = 'rgba(180, 210, 235, 0.06)'; ctx.lineWidth = 1;
+      for (let x = 56; x < w; x += 56) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 56; y < h; y += 56) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+      const drawLabel = (str, x, y, col = '#e8eef5', size = 11.5, bold = true) => { ctx.fillStyle = col; ctx.font = `${bold ? '700 ' : ''}${size}px "Segoe UI", sans-serif`; ctx.fillText(str, x, y); };
 
-      const tabCenters = [195, 455, 715], tabY = 58;
-      ctx.strokeStyle = 'rgba(88, 238, 255, 0.75)'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]);
+      const tabCenters = [188, 444, 700], tabY = 52;
+      ctx.strokeStyle = 'rgba(111, 216, 230, 0.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
       ctx.beginPath(); ctx.moveTo(tabCenters[0], tabY); ctx.lineTo(tabCenters[2], tabY); ctx.stroke();
       ctx.setLineDash([]); ctx.textAlign = 'center';
 
       for (let i = 0; i < STAR_SECTORS.length; i++) {
         const s = STAR_SECTORS[i], cx = tabCenters[i], isInspected = inspectedSector === i, isHere = campaign.currentSector === i;
-        ctx.fillStyle = isInspected ? 'rgba(22, 86, 138, 0.88)' : 'rgba(9, 24, 48, 0.9)';
-        ctx.strokeStyle = isInspected ? '#7cf7ff' : isHere ? '#ffd56b' : 'rgba(82, 178, 232, 0.5)';
-        ctx.lineWidth = isInspected ? 2.5 : 1.5;
-        ctx.beginPath(); ctx.roundRect(cx - 116, tabY - 34, 232, 68, 8); ctx.fill(); ctx.stroke();
-        drawLabel(`SECTOR ${i + 1} · ${s.shortName}`, cx, tabY - 8, '#ffffff', 13);
-        drawLabel(`${s.dataMultiplier.toFixed(1)}× DATA${isHere ? ' · VESSEL PRESENT' : ' · STARGATE LINK'}`, cx, tabY + 15, isHere ? '#7efaff' : '#ffd56b', 12);
+        ctx.fillStyle = isInspected ? 'rgba(16, 38, 56, 0.86)' : 'rgba(6, 12, 20, 0.82)';
+        ctx.strokeStyle = isInspected ? '#6fd8e6' : isHere ? '#f2b45a' : 'rgba(180, 210, 235, 0.25)';
+        ctx.lineWidth = isInspected ? 1.5 : 1;
+        ctx.beginPath(); ctx.roundRect(cx - 114, tabY - 30, 228, 60, 3); ctx.fill(); ctx.stroke();
+        drawLabel(`SECTOR ${i + 1} · ${s.shortName}`, cx, tabY - 6, '#e8eef5', 12);
+        drawLabel(`${s.dataMultiplier.toFixed(1)}× DATA${isHere ? ' · VESSEL PRESENT' : ' · STARGATE CONDUIT'}`, cx, tabY + 14, isHere ? '#6fd8e6' : '#f2b45a', 10.5);
         clickTargets.push({ kind: 'sector_tab', sectorIndex: i, x: cx, y: tabY, r: 95 });
       }
 
-      const mapX = 24, mapY = 110, mapW = 812, mapH = 518, originX = mapX + mapW * 0.5, originY = mapY + mapH * 0.62, worldScale = 0.42;
-      ctx.fillStyle = 'rgba(6, 17, 36, 0.86)'; ctx.strokeStyle = 'rgba(84, 208, 255, 0.45)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(mapX, mapY, mapW, mapH, 10); ctx.fill(); ctx.stroke();
+      const mapX = 20, mapY = 98, mapW = 816, mapH = 532, originX = mapX + mapW * 0.52, originY = mapY + mapH * 0.64, worldScale = 0.25;
+      const comp = (v) => Math.sign(v) * (Math.abs(v) <= 680 ? Math.abs(v) : 680 + (Math.abs(v) - 680) * 0.42);
+      ctx.fillStyle = 'rgba(4, 8, 14, 0.42)'; ctx.strokeStyle = 'rgba(180, 210, 235, 0.24)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(mapX, mapY, mapW, mapH, 3); ctx.fill(); ctx.stroke();
 
       const viewLayout = inspectedSector === campaign.currentSector ? sectorRuntime.layout : generateStarSectorLayout(inspectedSector, seed, campaign);
-      const toMap = (wx, wz) => [Math.max(mapX + 26, Math.min(mapX + mapW - 26, originX + wx * worldScale)), Math.max(mapY + 26, Math.min(mapY + mapH - 26, originY + wz * worldScale))];
+      const toMap = (wx, wz) => [Math.max(mapX + 26, Math.min(mapX + mapW - 26, originX + comp(wx) * worldScale)), Math.max(mapY + 26, Math.min(mapY + mapH - 26, originY + comp(wz) * worldScale))];
 
       ctx.save(); ctx.beginPath(); ctx.rect(mapX + 2, mapY + 2, mapW - 4, mapH - 4); ctx.clip();
       for (const hObj of viewLayout.hazards) {
         const [hx, hy] = toMap(hObj.position[0], hObj.position[2]);
-        ctx.fillStyle = hObj.kind === 'ion_storm' ? 'rgba(182, 64, 255, 0.16)' : 'rgba(255, 112, 36, 0.16)';
-        ctx.strokeStyle = hObj.kind === 'ion_storm' ? 'rgba(208, 108, 255, 0.62)' : 'rgba(255, 138, 52, 0.62)';
-        ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(hx, hy, hObj.radius * worldScale, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(242, 180, 90, 0.08)';
+        ctx.strokeStyle = 'rgba(242, 180, 90, 0.36)';
+        ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(hx, hy, Math.min(88, hObj.radius * worldScale * 0.52), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
       }
       for (const p of viewLayout.planets) {
-        const [px, py] = toMap(p.position[0], p.position[2]), pr = Math.max(14, p.radius * worldScale * 0.55), sr = (p.slingshotRadius || p.radius * 1.8) * worldScale * 0.68;
-        ctx.strokeStyle = p.kind === 'singularity' ? 'rgba(255, 182, 72, 0.72)' : 'rgba(84, 238, 255, 0.62)';
-        ctx.lineWidth = 1.8; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.arc(px, py, sr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = p.baseColor || '#2b95c8'; ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#d8f8ff'; ctx.lineWidth = 1.5; ctx.stroke();
-        drawLabel(p.name, px, py + pr + 15, '#e9f8ff', 12); drawLabel('SLINGSHOT BOOST WELL', px, py + pr + 28, '#7ef6ff', 10.5);
+        const [px, py] = toMap(p.position[0], p.position[2]), pr = Math.min(44, Math.max(13, p.radius * worldScale * 0.32)), sr = Math.min(82, (p.slingshotRadius || p.radius * 1.8) * worldScale * 0.40);
+        ctx.strokeStyle = p.kind === 'singularity' ? 'rgba(242, 180, 90, 0.48)' : 'rgba(111, 216, 230, 0.42)';
+        ctx.lineWidth = 1.1; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(px, py, sr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = p.baseColor || '#385d78'; ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(232, 238, 245, 0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
+        drawLabel(p.name, px, py + pr + 14, '#e8eef5', 11.5); drawLabel('GRAVITY SLINGSHOT WELL', px, py + pr + 26, '#8fa3b8', 9.5);
         clickTargets.push({ kind: 'waypoint', name: p.name, worldPos: p.position, x: px, y: py, r: sr });
       }
       for (const res of viewLayout.resourceNodes) {
         const [rx, ry] = toMap(res.position[0], res.position[2]);
-        ctx.fillStyle = res.kind === 'plume' ? '#4ef8ff' : '#ea78ff'; ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = res.kind === 'plume' ? '#6fd8e6' : '#f2b45a'; ctx.beginPath(); ctx.arc(rx, ry, 3.8, 0, Math.PI * 2); ctx.fill();
       }
       for (const m of viewLayout.megastructures) {
         const [mx, my] = toMap(m.position[0], m.position[2]);
-        ctx.strokeStyle = '#ffd56b'; ctx.lineWidth = 2.2; ctx.strokeRect(mx - 8, my - 8, 16, 16);
-        drawLabel(m.discovered ? m.name : `ANOMALY · ${m.name}`, mx, my - 13, '#ffe28a', 11.5);
-        clickTargets.push({ kind: 'waypoint', name: m.name, worldPos: m.position, x: mx, y: my, r: 22 });
+        ctx.strokeStyle = '#f2b45a'; ctx.lineWidth = 1.5; ctx.strokeRect(mx - 6, my - 6, 12, 12);
+        drawLabel(m.discovered ? m.name : `ANOMALY · ${m.name}`, mx, my - 11, '#f2b45a', 11);
+        clickTargets.push({ kind: 'waypoint', name: m.name, worldPos: m.position, x: mx, y: my, r: 20 });
       }
       for (const sat of viewLayout.satellites) {
         const [sx, sy] = toMap(sat.position[0], sat.position[2]);
-        ctx.fillStyle = sat.repaired ? '#46ffc2' : '#ff5858'; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
-        drawLabel(`${sat.name} [${sat.repaired ? 'ONLINE' : 'OFFLINE'}]`, sx, sy - 10, '#d8f2ff', 11);
+        ctx.fillStyle = sat.repaired ? '#6fd8e6' : '#f2b45a'; ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI * 2); ctx.fill();
+        drawLabel(`${sat.name} [${sat.repaired ? 'ONLINE' : 'OFFLINE'}]`, sx, sy - 9, '#cbd6e2', 10.5);
         clickTargets.push({ kind: 'waypoint', name: sat.name, worldPos: sat.position, x: sx, y: sy, r: 18 });
       }
       if (viewLayout.station) {
         const [bx, by] = toMap(viewLayout.station.position[0], viewLayout.station.position[2]);
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(bx - 7, by - 7, 14, 14);
-        ctx.strokeStyle = '#5ef6ff'; ctx.lineWidth = 2; ctx.strokeRect(bx - 11, by - 11, 22, 22);
-        drawLabel('THE MERIDIAN ARK [HOME HUB]', bx, by + 24, '#92f8ff', 12);
+        ctx.fillStyle = '#e8eef5'; ctx.fillRect(bx - 5, by - 5, 10, 10);
+        ctx.strokeStyle = '#6fd8e6'; ctx.lineWidth = 1.4; ctx.strokeRect(bx - 9, by - 9, 18, 18);
+        drawLabel('THE MERIDIAN ARK [HOME HUB]', bx, by + 21, '#6fd8e6', 11);
         clickTargets.push({ kind: 'waypoint', name: viewLayout.station.name, worldPos: viewLayout.station.position, x: bx, y: by, r: 24 });
       }
       for (const gate of viewLayout.stargates) {
         const [gx, gy] = toMap(gate.position[0], gate.position[2]);
-        ctx.strokeStyle = gate.active ? '#64faff' : '#ff9c38'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(gx, gy, 11, 0, Math.PI * 2); ctx.stroke();
-        drawLabel(gate.name, gx, gy - 16, gate.active ? '#92fcff' : '#ffc478', 12);
+        ctx.strokeStyle = gate.active ? '#6fd8e6' : '#f2b45a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(gx, gy, 9, 0, Math.PI * 2); ctx.stroke();
+        drawLabel(gate.name, gx, gy - 14, gate.active ? '#e8eef5' : '#f2b45a', 11.5);
         clickTargets.push({ kind: 'waypoint', name: gate.name, worldPos: gate.position, x: gx, y: gy, r: 24 });
       }
       if (inspectedSector === campaign.currentSector) {
         const [vx, vy] = toMap(flight.position.x, flight.position.z);
         const fuelRangePx = (campaign.fuel / Math.max(0.5, campaign.shipSpec.fuelBurnRate)) * 42 * worldScale;
-        ctx.strokeStyle = 'rgba(74, 255, 196, 0.5)'; ctx.fillStyle = 'rgba(42, 212, 168, 0.07)'; ctx.lineWidth = 1.6;
-        ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.arc(vx, vy, Math.min(340, fuelRangePx), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(242, 180, 90, 0.36)'; ctx.fillStyle = 'rgba(242, 180, 90, 0.04)'; ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(vx, vy, Math.min(280, fuelRangePx), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
         if (campaign.waypointTarget && campaign.waypointTarget.sectorIndex === inspectedSector) {
           const [wx, wy] = toMap(campaign.waypointTarget.position[0], campaign.waypointTarget.position[2]);
-          ctx.strokeStyle = '#ffd56b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(vx, vy); ctx.lineTo(wx, wy); ctx.stroke();
+          ctx.strokeStyle = '#6fd8e6'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(vx, vy); ctx.lineTo(wx, wy); ctx.stroke(); ctx.setLineDash([]);
         }
         ctx.save(); ctx.translate(vx, vy); ctx.rotate(-flight.yaw);
-        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 8); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e8eef5'; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 6.5); ctx.lineTo(-5.5, 6.5); ctx.closePath(); ctx.fill();
         ctx.restore();
-        drawLabel(`${campaign.shipSpec.name} · FUEL RANGE`, vx, vy + 22, '#74ffd2', 11.5);
+        drawLabel(`${campaign.shipSpec.name} · FUEL ENVELOPE`, vx, vy + 19, '#f2b45a', 10.5);
       }
       ctx.restore();
 
-      const sideX = 854, sideW = w - sideX - 22;
-      ctx.fillStyle = 'rgba(7, 20, 42, 0.92)'; ctx.strokeStyle = 'rgba(86, 208, 255, 0.45)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(sideX, mapY, sideW, mapH, 10); ctx.fill(); ctx.stroke();
+      const sideX = 852, sideW = w - sideX - 18;
+      ctx.fillStyle = 'rgba(6, 10, 16, 0.78)'; ctx.strokeStyle = 'rgba(180, 210, 235, 0.22)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(sideX, mapY, sideW, mapH, 3); ctx.fill(); ctx.stroke();
       ctx.textAlign = 'left';
-      drawLabel('FLEET HANGAR ROSTER (ARK DOCK)', sideX + 16, mapY + 28, '#7ef4ff', 13);
-      let curY = mapY + 44;
+      drawLabel('FLEET HANGAR ROSTER (ARK DOCK)', sideX + 14, mapY + 24, '#6fd8e6', 11.5);
+      let curY = mapY + 38;
       Object.values(PLAYABLE_SHIPS).forEach((sp) => {
         const active = sp.id === campaign.shipId;
-        ctx.fillStyle = active ? 'rgba(24, 88, 140, 0.85)' : 'rgba(12, 30, 56, 0.78)';
-        ctx.strokeStyle = active ? '#7af8ff' : 'rgba(84, 168, 220, 0.35)';
-        ctx.beginPath(); ctx.roundRect(sideX + 14, curY, sideW - 28, 72, 7); ctx.fill(); ctx.stroke();
-        drawLabel(`[${sp.keyHint}] ${sp.name}${active ? ' ★' : ''}`, sideX + 24, curY + 21, '#ffffff', 12.5);
-        drawLabel(`${sp.role} · ${sp.maxDrones} DRONES · ${sp.maxSpeed} m/s`, sideX + 24, curY + 39, '#ffd56b', 11);
-        drawLabel(sp.perkText.slice(0, 44) + '…', sideX + 24, curY + 57, '#b9e2ff', 11, false);
-        curY += 82;
+        ctx.fillStyle = active ? 'rgba(16, 36, 52, 0.82)' : 'rgba(10, 16, 24, 0.68)';
+        ctx.strokeStyle = active ? '#6fd8e6' : 'rgba(180, 210, 235, 0.18)';
+        ctx.beginPath(); ctx.roundRect(sideX + 12, curY, sideW - 24, 70, 3); ctx.fill(); ctx.stroke();
+        drawLabel(`[${sp.keyHint}] ${sp.name}${active ? ' ★' : ''}`, sideX + 20, curY + 20, '#e8eef5', 12);
+        drawLabel(`${sp.role} · ${sp.maxDrones} DRONES · ${sp.maxSpeed} m/s`, sideX + 20, curY + 38, '#f2b45a', 10.5);
+        drawLabel(sp.perkText.slice(0, 44) + '…', sideX + 20, curY + 55, '#8fa3b8', 10.5, false);
+        curY += 78;
       });
-      curY += 10; drawLabel(`EXPEDITION STATUS · ${campaign.discoveredSiteIds.size}/${TOTAL_DISCOVERY_SITES} SITES`, sideX + 16, curY, '#7ef4ff', 13);
-      curY += 22; drawLabel(`SURVEY ARCHIVE: ${campaign.surveyDataTB.toLocaleString('en-US')} TB · CYCLE ${campaign.cycle.toFixed(1)}`, sideX + 16, curY, '#ffd56b', 13);
-      curY += 22;
+      curY += 10; drawLabel(`EXPEDITION ARCHIVE · ${campaign.discoveredSiteIds.size}/${TOTAL_DISCOVERY_SITES} SITES`, sideX + 14, curY, '#6fd8e6', 11.5);
+      curY += 20; drawLabel(`SURVEY DATA: ${campaign.surveyDataTB.toLocaleString('en-US')} TB · CYCLE ${campaign.cycle.toFixed(1)}`, sideX + 14, curY, '#f2b45a', 12);
+      curY += 20;
       SHIP_UPGRADES.forEach((u) => {
         const has = campaign.upgrades.has(u.id);
-        drawLabel(`${has ? '✔' : '○'} ${u.name} (${u.costTB} TB)`, sideX + 18, curY, has ? '#5effc8' : '#8cb4d6', 11.5);
-        curY += 21;
+        drawLabel(`${has ? '✔' : '○'} ${u.name} (${u.costTB} TB)`, sideX + 16, curY, has ? '#6fd8e6' : '#8fa3b8', 11);
+        curY += 20;
       });
-      if (campaign.waypointTarget) drawLabel(`NAV BEACON: ${campaign.waypointTarget.name.slice(0, 32)}`, sideX + 16, mapY + mapH - 16, '#ffe082', 11.5);
+      if (campaign.waypointTarget) drawLabel(`NAV BEACON: ${campaign.waypointTarget.name.slice(0, 34)}`, sideX + 14, mapY + mapH - 14, '#f2b45a', 10.5);
     },
   };
 }

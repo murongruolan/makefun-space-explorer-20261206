@@ -15,7 +15,7 @@ export function createFlightState(shipSpec, spawnPos = [0, 12, 220], spawnYaw = 
     boosting: false, inertialDrift: false, braking: false,
     yawInput: 0, pitchInput: 0, speed: 0,
     slingshotMultiplier: 1.0, slingshotBodyName: '', fuelNetRate: 0, inHazardName: '',
-    orbitYaw: 0, orbitPitch: 0.22, orbitActive: false,
+    orbitYaw: 0, orbitPitch: 0.22, orbitActive: false, cockpitMode: false,
   };
 }
 
@@ -100,9 +100,9 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
   flight.speed = flight.velocity.length();
 
   if (sectorRuntime.station) {
-    const sPos = sectorRuntime.station.data.position;
+    const sPos = sectorRuntime.station.data.position, colR = sectorRuntime.station.data.collisionRadius || 112;
     tmpVecA.set(flight.position.x - sPos[0], flight.position.y - sPos[1], flight.position.z - sPos[2]);
-    if (tmpVecA.length() < 46 && tmpVecA.length() > 0.01) flight.position.set(sPos[0], sPos[1], sPos[2]).addScaledVector(tmpVecA.normalize(), 46);
+    if (tmpVecA.length() < colR && tmpVecA.length() > 0.01) flight.position.set(sPos[0], sPos[1], sPos[2]).addScaledVector(tmpVecA.normalize(), colR);
   }
   const radialDist = flight.position.length();
   if (radialDist > GAME_CONFIG.sectorBoundaryRadius) {
@@ -137,13 +137,36 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
   shipAssembly.root.position.copy(flight.position);
   shipAssembly.root.rotation.set(flight.pitch, flight.yaw, flight.visualRoll, 'YXZ');
   const L = shipAssembly.spec.length, sr = Math.min(1.5, flight.speed / 130);
-  const camDist = L * (2.55 + sr * 0.55), camHeight = L * (0.86 + sr * 0.12), totalYaw = flight.yaw + flight.orbitYaw;
-  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.18, hd = camDist * Math.cos(totalPitch);
+
+  if (flight.cockpitMode) {
+    shipAssembly.root.visible = false;
+    shipAssembly.root.updateMatrixWorld(true);
+    const nose = shipAssembly.nosePos || [0, L * 0.08, -L * 0.26];
+    tmpVecA.set(nose[0], nose[1], nose[2]).applyQuaternion(shipAssembly.root.quaternion).add(flight.position);
+    camera.position.copy(tmpVecA);
+    const lookPitch = flight.pitch + (flight.orbitActive ? -flight.orbitPitch * 0.65 : 0);
+    const lookYaw = flight.yaw + (flight.orbitActive ? flight.orbitYaw : 0);
+    camera.rotation.set(lookPitch, lookYaw, -flight.visualRoll * 0.45, 'YXZ');
+    const cFov = warpProgress > 0 ? 58 + Math.sin(warpProgress * Math.PI) * 30 : 56 + sr * 4.5;
+    if (Math.abs(camera.fov - cFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, cFov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
+    return;
+  }
+
+  shipAssembly.root.visible = true;
+  const distMult = flight.camBias ? flight.camBias[2] : 1.0;
+  const camDist = L * (2.35 + sr * 0.48) * distMult, camHeight = L * (0.68 + sr * 0.10), totalYaw = flight.yaw + flight.orbitYaw;
+  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.14, hd = camDist * Math.cos(totalPitch);
   tmpVecA.set(flight.position.x + Math.sin(totalYaw) * hd, flight.position.y + camHeight + Math.sin(totalPitch) * camDist * 0.45, flight.position.z + Math.cos(totalYaw) * hd);
   camera.position.lerp(tmpVecA, Math.min(1, dt * 8.5));
-  const la = flight.orbitActive ? 0 : L * 1.45, cosP = Math.cos(flight.pitch);
-  tmpVecB.set(flight.position.x - Math.sin(flight.yaw) * cosP * la, flight.position.y + L * 0.14 + Math.sin(flight.pitch) * la, flight.position.z - Math.cos(flight.yaw) * cosP * la);
+  const la = flight.orbitActive && !flight.camBias ? 0 : L * 1.55, cosP = Math.cos(flight.pitch);
+  const rightBias = flight.camBias ? flight.camBias[0] : (flight.orbitActive ? 0 : L * 0.22);
+  const upBias = flight.camBias ? flight.camBias[1] : L * 0.18;
+  tmpVecB.set(
+    flight.position.x - Math.sin(flight.yaw) * cosP * la + Math.cos(totalYaw) * rightBias,
+    flight.position.y + upBias + Math.sin(flight.pitch) * la,
+    flight.position.z - Math.cos(flight.yaw) * cosP * la - Math.sin(totalYaw) * rightBias
+  );
   camera.lookAt(tmpVecB);
-  const targetFov = warpProgress > 0 ? 60 + Math.sin(warpProgress * Math.PI) * 34 : 58 + sr * 7.5;
+  const targetFov = warpProgress > 0 ? 60 + Math.sin(warpProgress * Math.PI) * 34 : 58 + sr * 6.5;
   if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
 }
