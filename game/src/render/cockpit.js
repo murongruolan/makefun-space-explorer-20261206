@@ -62,20 +62,20 @@ export function createBridgeCockpitRig(renderer = null) {
   const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.04, 28);
   buildProceduralCabinEnv(renderer, scene);
 
-  // Multi-point interior fill lighting (balanced so titanium bevels gleam without specular blowout)
-  const hemi = new THREE.HemisphereLight(0x6ea8d0, 0x243242, 0.78);
-  const sunBounce = new THREE.DirectionalLight(0xfff2de, 1.05);
+  // Multi-point interior fill lighting calibrated for baked cockpit_interior.glb rubber boots, throttle rails & A-pillars
+  const hemi = new THREE.HemisphereLight(0x74b2dc, 0x263446, 0.88);
+  const sunBounce = new THREE.DirectionalLight(0xfff2de, 1.18);
   sunBounce.position.set(-2.5, 2.2, 1.4);
-  const rimFill = new THREE.DirectionalLight(0x58b4e6, 0.52);
+  const rimFill = new THREE.DirectionalLight(0x58b4e6, 0.62);
   rimFill.position.set(2.2, 1.4, 1.8);
-  const cabinFlood = new THREE.PointLight(0x7cd8f5, 0.62, 3.6, 1.4);
-  cabinFlood.position.set(0, 0.44, -0.30);
-  const portConsoleGlow = new THREE.PointLight(0x4ad2ea, 0.42, 1.8, 1.5);
+  const cabinFlood = new THREE.PointLight(0x7cd8f5, 0.72, 3.6, 1.35);
+  cabinFlood.position.set(0, 0.42, -0.28);
+  const portConsoleGlow = new THREE.PointLight(0x4ad2ea, 0.48, 1.8, 1.45);
   portConsoleGlow.position.set(-0.44, -0.18, -0.58);
-  const stbdConsoleGlow = new THREE.PointLight(0x4ad2ea, 0.42, 1.8, 1.5);
+  const stbdConsoleGlow = new THREE.PointLight(0x4ad2ea, 0.48, 1.8, 1.45);
   stbdConsoleGlow.position.set(0.44, -0.18, -0.58);
-  const holoWellGlow = new THREE.PointLight(0xffb458, 0.46, 1.4, 1.5);
-  holoWellGlow.position.set(0, -0.26, -0.68);
+  const holoWellGlow = new THREE.PointLight(0xffb458, 0.54, 1.5, 1.45);
+  holoWellGlow.position.set(0, -0.24, -0.66);
   scene.add(hemi, sunBounce, rimFill, cabinFlood, portConsoleGlow, stbdConsoleGlow, holoWellGlow);
 
   const rig = new THREE.Group();
@@ -169,7 +169,7 @@ export function createBridgeCockpitRig(renderer = null) {
   rig.add(holoRadarPivot);
 
   const holoGlobe = new THREE.Group();
-  const HR = 0.084;
+  const HR = 0.078;
   // Tinted smoked-glass core + subtle volumetric shell so 3D wireframe radar stays razor-sharp against bright planets/hulls
   holoGlobe.add(new THREE.Mesh(
     new THREE.SphereGeometry(HR * 0.985, 28, 20),
@@ -264,10 +264,11 @@ export function createBridgeCockpitRig(renderer = null) {
     return { name, canvas, ctx, tex, screenMesh, btnLabels };
   }
 
-  const mfdL1 = makeHoodedMfd('MFD_L1', 512, 368, 0.206, 0.148, [-0.466, -0.272, -0.76], [-0.13, 0.45, 0.03], ['PWR', 'FUEL', 'HULL', 'DIAG']);
-  const mfdL2 = makeHoodedMfd('MFD_L2', 480, 368, 0.188, 0.144, [-0.232, -0.282, -0.82], [-0.14, 0.22, 0.015], ['CAP', 'DRFT', 'SLNG', 'OVD']);
-  const mfdR1 = makeHoodedMfd('MFD_R1', 480, 368, 0.188, 0.144, [0.232, -0.282, -0.82], [-0.14, -0.22, -0.015], ['SCN', 'DRN', 'CARG', 'SYNC']);
-  const mfdR2 = makeHoodedMfd('MFD_R2', 512, 368, 0.206, 0.148, [0.466, -0.272, -0.76], [-0.13, -0.45, -0.03], ['LOG', 'GATE', 'NAV', 'ARCH']);
+  // Match .glb layout: MFD_L1 / MFD_R1 are inner primary wide screens (±0.242), MFD_L2 / MFD_R2 are outer aux screens (±0.476)
+  const mfdL1 = makeHoodedMfd('MFD_L1', 512, 368, 0.214, 0.146, [-0.242, -0.254, -0.84], [-0.14, 0.22, 0.015], ['PWR', 'FUEL', 'HULL', 'DIAG']);
+  const mfdL2 = makeHoodedMfd('MFD_L2', 480, 368, 0.192, 0.140, [-0.476, -0.272, -0.815], [-0.13, 0.45, 0.03], ['CAP', 'DRFT', 'SLNG', 'OVD']);
+  const mfdR1 = makeHoodedMfd('MFD_R1', 512, 368, 0.214, 0.146, [0.242, -0.254, -0.84], [-0.14, -0.22, -0.015], ['SCN', 'DRN', 'CARG', 'SYNC']);
+  const mfdR2 = makeHoodedMfd('MFD_R2', 480, 368, 0.192, 0.140, [0.476, -0.272, -0.815], [-0.13, -0.45, -0.03], ['LOG', 'GATE', 'NAV', 'ARCH']);
   const allMfds = [mfdL1, mfdL2, mfdR1, mfdR2];
 
   // 5. Dynamic Physical HOTAS Controls: Right-Hand Flight Stick (STICK_PIVOT) & Left-Hand Dual Throttle (THROTTLE_SLIDE)
@@ -529,38 +530,40 @@ export function createBridgeCockpitRig(renderer = null) {
     // MFD_R2: Astrometric Discovery Log & Gate Relay Sync
     {
       const { ctx, canvas, tex, btnLabels } = mfdR2;
-      drawAvionicsBackdrop(ctx, canvas.width, canvas.height, 'ASTROMETRIC LOG', `${campaign.discoveredSiteIds.size}/${TOTAL_DISCOVERY_SITES}`, btnLabels);
+      const rw = canvas.width;
+      drawAvionicsBackdrop(ctx, rw, canvas.height, 'ASTROMETRIC LOG', `${campaign.discoveredSiteIds.size}/${TOTAL_DISCOVERY_SITES}`, btnLabels);
       ctx.textAlign = 'left';
       const entries = campaign.discoveryLog.slice(0, 3);
       let y = 52;
       for (const e of entries) {
         ctx.fillStyle = e.major ? 'rgba(38, 28, 12, 0.86)' : 'rgba(10, 24, 38, 0.86)';
-        ctx.fillRect(14, y, 484, 76);
+        ctx.fillRect(14, y, rw - 28, 76);
         ctx.strokeStyle = e.major ? 'rgba(255, 179, 71, 0.45)' : 'rgba(92, 230, 216, 0.28)';
-        ctx.strokeRect(14, y, 484, 76);
+        ctx.strokeRect(14, y, rw - 28, 76);
         ctx.fillStyle = e.major ? '#ffb347' : '#5ce6d8';
         ctx.fillRect(14, y, 5, 76);
-        ctx.font = '800 19px "Segoe UI", sans-serif';
-        ctx.fillText(`[C${e.cycle}] ${e.title.slice(0, 30)}`, 28, y + 28);
+        ctx.font = '800 18px "Segoe UI", sans-serif';
+        ctx.fillText(`[C${e.cycle}] ${e.title.slice(0, 28)}`, 28, y + 28);
         ctx.fillStyle = '#cfe2ee';
-        ctx.font = '600 16px "Segoe UI", sans-serif';
-        ctx.fillText(e.detail.slice(0, 44), 28, y + 56);
+        ctx.font = '600 15px "Segoe UI", sans-serif';
+        ctx.fillText(e.detail.slice(0, 41), 28, y + 56);
         y += 84;
       }
       const gate = sectorRuntime?.stargates?.[sectorRuntime.stargates.length - 1];
-      const gTxt = gate ? (gate.data.active ? 'CONDUIT PHASE-LOCKED · READY FOR TRANSIT' : 'CONDUIT DORMANT · SYNC SECTOR RELAY [F]') : 'SANCTUARY ORBIT';
+      const gTxt = gate ? (gate.data.active ? 'CONDUIT PHASE-LOCKED · TRANSIT READY' : 'CONDUIT DORMANT · SYNC RELAY [F]') : 'SANCTUARY ORBIT';
       ctx.fillStyle = gate?.data?.active ? '#5ce6d8' : '#ffb347';
-      ctx.font = '800 15px Consolas, monospace';
+      ctx.font = '800 14px Consolas, monospace';
       ctx.fillText(gTxt, 16, 324);
       tex.needsUpdate = true;
     }
   }
 
   let active = false, refreshTimer = 99, mountedGlbShell = false;
+  let thrBaseZ = throttleSlide.position.z;
   const tmpInvQ = new THREE.Quaternion(), tmpSunLocal = new THREE.Vector3(), tmpVelLocal = new THREE.Vector3();
   const holoContacts = [];
 
-  // Hot-swap hook for external ./assets/models/cockpit_interior.glb
+  // Hot-swap integration for ./assets/models/cockpit_interior.glb (1:1 eye-frustum coordinates)
   function syncExternalCockpitShell() {
     if (mountedGlbShell || MODEL_REGISTRY.cockpit_interior?.source !== 'glb') return;
     const glbShell = getRegisteredGlbClone('cockpit_interior');
@@ -573,15 +576,23 @@ export function createBridgeCockpitRig(renderer = null) {
       if (target) {
         mfd.tex.flipY = false;
         mfd.tex.needsUpdate = true;
-        target.material = new THREE.MeshBasicMaterial({ map: mfd.tex, toneMapped: false });
+        const screenMat = new THREE.MeshBasicMaterial({ map: mfd.tex, toneMapped: false });
+        target.traverse((c) => { if (c.isMesh) c.material = screenMat; });
       }
     }
     const glbHolo = glbShell.getObjectByName('HOLO_RADAR_PIVOT');
-    if (glbHolo) { glbHolo.add(holoGlobe); holoRadarPivot = glbHolo; }
+    if (glbHolo) {
+      glbHolo.add(holoGlobe);
+      holoGlobe.position.set(0, 0.062, 0);
+      holoRadarPivot = glbHolo;
+    }
     const glbStick = glbShell.getObjectByName('STICK_PIVOT');
     if (glbStick) stickPivot = glbStick;
     const glbThr = glbShell.getObjectByName('THROTTLE_SLIDE');
-    if (glbThr) throttleSlide = glbThr;
+    if (glbThr) {
+      throttleSlide = glbThr;
+      thrBaseZ = throttleSlide.position.z;
+    }
   }
 
   // Updates the 3D Spherical Holo-Radar contacts & elevation stalks inside HOLO_RADAR_PIVOT
@@ -828,13 +839,15 @@ export function createBridgeCockpitRig(renderer = null) {
       rig.position.y = THREE.MathUtils.lerp(rig.position.y, -flight.pitchInput * 0.009, Math.min(1, dt * 8));
       rig.rotation.z = THREE.MathUtils.lerp(rig.rotation.z, -flight.yawInput * 0.014, Math.min(1, dt * 8));
 
-      // Live physical HOTAS Stick & Dual-Throttle articulation
+      // Live physical HOTAS Stick & Dual-Throttle articulation (relative to thrBaseZ so .glb throttle stays on rail!)
       stickPivot.rotation.x = THREE.MathUtils.lerp(stickPivot.rotation.x, -flight.pitchInput * 0.28, Math.min(1, dt * 14));
       stickPivot.rotation.z = THREE.MathUtils.lerp(stickPivot.rotation.z, -flight.yawInput * 0.30, Math.min(1, dt * 14));
       const thrNorm = Math.max(0, Math.min(1.4, flight.throttle));
-      throttleSlide.position.z = THREE.MathUtils.lerp(throttleSlide.position.z, 0.020 - thrNorm * 0.032, Math.min(1, dt * 12));
-      throttleSlide.rotation.x = THREE.MathUtils.lerp(throttleSlide.rotation.x, -thrNorm * 0.18, Math.min(1, dt * 12));
-      thrLedMesh.material = flight.phaseOverdrive ? ledVioletMat : thrNorm > 0.08 ? ledCyanMat : ledAmberMat;
+      throttleSlide.position.z = THREE.MathUtils.lerp(throttleSlide.position.z, thrBaseZ + 0.015 - thrNorm * 0.042, Math.min(1, dt * 12));
+      if (!mountedGlbShell) {
+        throttleSlide.rotation.x = THREE.MathUtils.lerp(throttleSlide.rotation.x, -thrNorm * 0.18, Math.min(1, dt * 12));
+        thrLedMesh.material = flight.phaseOverdrive ? ledVioletMat : thrNorm > 0.08 ? ledCyanMat : ledAmberMat;
+      }
 
       tmpInvQ.copy(mainCamera.quaternion).invert();
       tmpSunLocal.copy(sunWorldDir).applyQuaternion(tmpInvQ);

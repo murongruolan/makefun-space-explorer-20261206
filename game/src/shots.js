@@ -10,11 +10,11 @@ export function applyDeterministicShotStaging(shotName, api) {
   if (!shotName || !api) return false;
   const { campaign, flight, input, droneBay, scanner, starChart, callouts, recordDiscovery, stepSim } = api;
 
-  if (shotName === 'cover' || shotName === 'start') {
+  if (shotName === 'cover' || shotName === 'start' || shotName === 'briefing') {
     campaign.unlockedGates.add('gate_alpha_to_1');
     ['sat_cryo_01', 'sat_cryo_02'].forEach((s) => campaign.repairedRelayIds.add(s));
     campaign.discoveredSiteIds.add('site_wreck_vanguard');
-    api.selectShip('astraea'); api.loadSector(0); api.setCockpit?.(false);
+    api.selectShip('astraea'); api.loadSector(0); api.setCockpit?.(false); api.setBriefing?.(false);
     const rt = api.getSectorRuntime();
     rt.stargates[0]?.ignite();
     if (rt.stargates[0]) rt.stargates[0].root.position.set(18, 66, -520);
@@ -42,6 +42,7 @@ export function applyDeterministicShotStaging(shotName, api) {
     input.keys.delete('KeyW');
     input.keys.add('KeyA');
     for (let i = 0; i < 7; i++) stepSim(1 / 30);
+    if (shotName === 'briefing') api.setBriefing?.(true);
     return true;
   }
 

@@ -94,6 +94,7 @@ function loadStarSector(sectorIndex, customSpawn = null) {
 
 const hud = createExpeditionHudController({
   onCloseStation: () => { hud.setStationModalOpen(false, campaign); syncFlightCursor(); },
+  onCloseBriefing: () => { hud.setBriefingOpen(false); syncFlightCursor(); },
   onSelectShip(nextId) { mountPlayableVessel(nextId); hud.refreshStationCards(campaign); },
   onBuyUpgrade(upgradeId) {
     if (purchaseStationUpgrade(campaign, upgradeId)) { droneBay.configureForShip(campaign.shipSpec, campaign.upgrades); hud.refreshStationCards(campaign); }
@@ -111,7 +112,7 @@ const releasePointerLock = () => {
 };
 const syncFlightCursor = () => {
   if (!cursorEl) return;
-  const hide = isShotMode || input.ctrlHeld || hud.isStationOpen || starChart.isOpen;
+  const hide = isShotMode || input.ctrlHeld || hud.isStationOpen || hud.isBriefingOpen || starChart.isOpen;
   cursorEl.classList.toggle('hidden', hide);
   if (!hide) { cursorEl.style.left = `${input.cursorX.toFixed(1)}px`; cursorEl.style.top = `${input.cursorY.toFixed(1)}px`; }
 };
@@ -175,15 +176,29 @@ function executeContextAction() {
   }
 
 window.addEventListener('keydown', (ev) => {
-  audio.unlockOnGesture(); input.keys.add(ev.code);
+  audio.unlockOnGesture();
+  if (hud.isBriefingOpen && (ev.code === 'Space' || ev.code === 'Enter' || ev.code === 'KeyH' || ev.code === 'Escape')) {
+    ev.preventDefault();
+    hud.setBriefingOpen(false);
+    syncFlightCursor();
+    return;
+  }
+  input.keys.add(ev.code);
   if (ev.code === 'ControlLeft' || ev.code === 'ControlRight') { input.ctrlHeld = true; flight.orbitActive = false; releasePointerLock(); syncFlightCursor(); return; }
-  if (ev.code === 'KeyM') {
+  if (ev.code === 'KeyH' && !ev.repeat) {
+    if (starChart.isOpen) starChart.toggle(false, campaign.currentSector);
     if (hud.isStationOpen) hud.setStationModalOpen(false, campaign);
+    if (hud.setBriefingOpen(true)) releasePointerLock();
+    syncFlightCursor();
+  } else if (ev.code === 'KeyM') {
+    if (hud.isStationOpen) hud.setStationModalOpen(false, campaign);
+    if (hud.isBriefingOpen) hud.setBriefingOpen(false);
     if (starChart.toggle(undefined, campaign.currentSector)) releasePointerLock();
     syncFlightCursor();
   } else if (ev.code === 'Escape') {
     if (starChart.isOpen) starChart.toggle(false, campaign.currentSector);
     if (hud.isStationOpen) hud.setStationModalOpen(false, campaign);
+    if (hud.isBriefingOpen) hud.setBriefingOpen(false);
     releasePointerLock(); syncFlightCursor();
   } else if (ev.code === 'KeyC') flight.inertialDrift = !flight.inertialDrift;
   else if (ev.code === 'KeyT' && !ev.repeat) {
@@ -219,7 +234,7 @@ document.addEventListener('pointerlockchange', syncFlightCursor);
 window.addEventListener('contextmenu', (ev) => ev.preventDefault());
 renderer.domElement.addEventListener('mousedown', (ev) => {
   audio.unlockOnGesture();
-  if (isShotMode || hud.isStationOpen || starChart.isOpen || ev.ctrlKey || input.ctrlHeld) return;
+  if (isShotMode || hud.isStationOpen || hud.isBriefingOpen || starChart.isOpen || ev.ctrlKey || input.ctrlHeld) return;
   if (ev.button === 0 && document.pointerLockElement !== renderer.domElement) {
     try { Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch {}
     syncFlightCursor();
@@ -230,7 +245,7 @@ window.addEventListener('mouseup', (ev) => { if (ev.button === 2) { flight.orbit
 window.addEventListener('mousemove', (ev) => {
   if (isShotMode) return;
   input.ctrlHeld = Boolean(ev.ctrlKey || input.keys.has('ControlLeft') || input.keys.has('ControlRight'));
-  if (input.ctrlHeld || hud.isStationOpen || starChart.isOpen) { releasePointerLock(); syncFlightCursor(); return; }
+  if (input.ctrlHeld || hud.isStationOpen || hud.isBriefingOpen || starChart.isOpen) { releasePointerLock(); syncFlightCursor(); return; }
   const locked = document.pointerLockElement === renderer.domElement;
   const dx = locked || typeof ev.movementX === 'number' ? ev.movementX : (input.lastX === null ? 0 : ev.clientX - input.lastX);
   const dy = locked || typeof ev.movementY === 'number' ? ev.movementY : (input.lastY === null ? 0 : ev.clientY - input.lastY);
@@ -274,7 +289,7 @@ function stepSimulation(dt) {
     }
     if (warpFlashEl) warpFlashEl.style.opacity = `${(Math.sin(prog * Math.PI) * 0.85).toFixed(3)}`;
     if (prog >= 1) { warpState.active = false; if (warpFlashEl) warpFlashEl.style.opacity = '0'; }
-  } else if (!hud.isStationOpen && !starChart.isOpen) {
+  } else if (!hud.isStationOpen && !hud.isBriefingOpen && !starChart.isOpen) {
     stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt);
     for (const gate of sectorRuntime.stargates) {
       if (gate.data.active && flight.position.distanceTo(gate.root.position) <= GAME_CONFIG.gateTransitRadius) {
@@ -321,7 +336,8 @@ function stepSimulation(dt) {
 if (isShotMode) {
   modelsReady.then(() => {
     applyDeterministicShotStaging(shot, {
-      loadSector: loadStarSector, selectShip: mountPlayableVessel, setCockpit: setCockpitView, cockpitRig, getSectorRuntime: () => sectorRuntime,
+      loadSector: loadStarSector, selectShip: mountPlayableVessel, setCockpit: setCockpitView, setBriefing: (f) => hud.setBriefingOpen(f),
+      cockpitRig, getSectorRuntime: () => sectorRuntime,
       engageOverdrive: () => engagePhaseOverdrive(flight, sectorRuntime),
       droneBay, scanner, starChart, callouts, flight, input, campaign, rng, recordDiscovery: recordExpeditionDiscovery, stepSim: stepSimulation,
     });
@@ -330,6 +346,8 @@ if (isShotMode) {
     window.__SHOT_READY = true;
   });
 } else {
+  hud.setBriefingOpen(true);
+  syncFlightCursor();
   modelsReady.then(() => {
     const keepPos = flight.position.clone(), keepVel = flight.velocity.clone(), keepYaw = flight.yaw, keepPitch = flight.pitch;
     if (MODEL_REGISTRY[`ship_${campaign.shipId}`]?.source === 'glb') mountPlayableVessel(campaign.shipId);

@@ -18,13 +18,15 @@ export function createExpeditionHudController(callbacks) {
   const elPhaseLabel = $('hud-phase-label'), elPhasePct = $('hud-phase-pct'), elPhaseFill = $('hud-phase-fill'), elPhaseCluster = elPhaseFill?.closest('.phase-cluster');
   const elStationModal = $('station-modal'), elStationBalance = $('station-data-balance'), elShipCards = $('ship-cards-list');
   const elUpgradeCards = $('upgrade-cards-list'), btnUndock = $('btn-undock'), elOverlay = $('hud-overlay');
+  const elBriefingModal = $('briefing-modal'), btnCloseBriefing = $('btn-close-briefing');
 
   const reticleEls = [];
   if (elOverlay) {
     for (let i = 0; i < 4; i++) { const r = document.createElement('div'); r.className = 'scan-reticle hidden'; elOverlay.appendChild(r); reticleEls.push(r); }
   }
-  let dockedOpen = false, lastLogFingerprint = '';
+  let dockedOpen = false, briefingOpen = false, lastLogFingerprint = '';
   btnUndock?.addEventListener('click', () => callbacks.onCloseStation?.());
+  btnCloseBriefing?.addEventListener('click', () => callbacks.onCloseBriefing?.());
 
   function rebuildStationCards(campaign) {
     if (!elShipCards || !elUpgradeCards) return;
@@ -78,6 +80,12 @@ export function createExpeditionHudController(callbacks) {
 
   return {
     get isStationOpen() { return dockedOpen; },
+    get isBriefingOpen() { return briefingOpen; },
+    setBriefingOpen(open) {
+      briefingOpen = typeof open === 'boolean' ? open : !briefingOpen;
+      elBriefingModal?.classList.toggle('hidden', !briefingOpen);
+      return briefingOpen;
+    },
     setCockpitMode(inCockpit) {
       inCockpitView = Boolean(inCockpit);
       cornerPanels.forEach((p) => p?.classList.toggle('hidden', inCockpitView));

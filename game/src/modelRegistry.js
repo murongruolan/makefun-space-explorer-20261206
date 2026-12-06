@@ -9,7 +9,7 @@ export const MODEL_REGISTRY = {
   stargate: { source: 'glb', glbUrl: './assets/models/stargate.glb', targetLength: 259.85 },
   station_ark: { source: 'glb', glbUrl: './assets/models/station_ark.glb', targetLength: 410.0 },
   relay_satellite: { source: 'procedural', glbUrl: './assets/models/relay_satellite.glb', targetLength: 18.0 },
-  cockpit_interior: { source: 'procedural', glbUrl: './assets/models/cockpit_interior.glb', targetLength: 2.4 },
+  cockpit_interior: { source: 'glb', glbUrl: './assets/models/cockpit_interior.glb', targetLength: 0 },
 };
 
 const loadedTemplates = new Map();

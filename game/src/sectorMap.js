@@ -97,7 +97,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         clickTargets.push({ kind: 'sector_tab', sectorIndex: i, x: cx, y: tabY, r: 95 });
       }
 
-      const mapX = 20, mapY = 98, mapW = 816, mapH = 532, originX = mapX + mapW * 0.52, originY = mapY + mapH * 0.64, worldScale = 0.25;
+      const mapX = 20, mapY = 92, mapW = 816, mapH = 504, originX = mapX + mapW * 0.52, originY = mapY + mapH * 0.64, worldScale = 0.25;
       const comp = (v) => Math.sign(v) * (Math.abs(v) <= 680 ? Math.abs(v) : 680 + (Math.abs(v) - 680) * 0.42);
       ctx.fillStyle = 'rgba(4, 8, 14, 0.42)'; ctx.strokeStyle = 'rgba(180, 210, 235, 0.24)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(mapX, mapY, mapW, mapH, 3); ctx.fill(); ctx.stroke();
@@ -181,17 +181,28 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         drawLabel(`[${sp.keyHint}] ${sp.name}${active ? ' ★' : ''}`, sideX + 20, curY + 20, '#e8eef5', 12);
         drawLabel(`${sp.role} · ${sp.maxDrones} DRONES · ${sp.maxSpeed} m/s`, sideX + 20, curY + 38, '#f2b45a', 10.5);
         drawLabel(sp.perkText.slice(0, 44) + '…', sideX + 20, curY + 55, '#8fa3b8', 10.5, false);
-        curY += 78;
+        curY += 74;
       });
-      curY += 10; drawLabel(`EXPEDITION ARCHIVE · ${campaign.discoveredSiteIds.size}/${TOTAL_DISCOVERY_SITES} SITES`, sideX + 14, curY, '#6fd8e6', 11.5);
-      curY += 20; drawLabel(`SURVEY DATA: ${campaign.surveyDataTB.toLocaleString('en-US')} TB · CYCLE ${campaign.cycle.toFixed(1)}`, sideX + 14, curY, '#f2b45a', 12);
-      curY += 20;
+      curY += 8; drawLabel(`EXPEDITION ARCHIVE · ${campaign.discoveredSiteIds.size}/${TOTAL_DISCOVERY_SITES} SITES`, sideX + 14, curY, '#6fd8e6', 11.5);
+      curY += 19; drawLabel(`SURVEY DATA: ${campaign.surveyDataTB.toLocaleString('en-US')} TB · CYCLE ${campaign.cycle.toFixed(1)}`, sideX + 14, curY, '#f2b45a', 12);
+      curY += 19;
       SHIP_UPGRADES.forEach((u) => {
         const has = campaign.upgrades.has(u.id);
         drawLabel(`${has ? '✔' : '○'} ${u.name} (${u.costTB} TB)`, sideX + 16, curY, has ? '#6fd8e6' : '#8fa3b8', 11);
-        curY += 20;
+        curY += 19;
       });
-      if (campaign.waypointTarget) drawLabel(`NAV BEACON: ${campaign.waypointTarget.name.slice(0, 34)}`, sideX + 14, mapY + mapH - 14, '#f2b45a', 10.5);
+      if (campaign.waypointTarget) drawLabel(`NAV BEACON: ${campaign.waypointTarget.name.slice(0, 34)}`, sideX + 14, mapY + mapH - 12, '#f2b45a', 10.5);
+
+      // Embedded Bottom Expedition Protocol Banner (visible directly inside 3-sector-chart.jpg!)
+      const barY = mapY + mapH + 10, barW = w - 38, barH = 34;
+      ctx.fillStyle = 'rgba(8, 22, 36, 0.90)';
+      ctx.strokeStyle = 'rgba(111, 216, 230, 0.46)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(mapX, barY, barW, barH, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f2b45a';
+      ctx.fillRect(mapX, barY, 5, barH);
+      drawLabel('EXPEDITION PROTOCOL:', mapX + 14, barY + 21, '#f2b45a', 11.5);
+      drawLabel('[SPACE/R] Pulse-Scan & Laser Drones  →  Repair Relay to Ignite Stargate [F]  →  Ride Slingshot Wells (2.5× Cap)  →  [F] Dock at Ark: 3 Vessels [1/2/3] & Unlock Vault', mapX + 162, barY + 21, '#e8eef5', 11, false);
     },
   };
 }
