@@ -55,36 +55,24 @@ export function createExpeditionHudController(callbacks) {
     radarCtx.beginPath(); radarCtx.moveTo(cx - 24, cy - 36); radarCtx.lineTo(cx, cy); radarCtx.lineTo(cx + 24, cy - 36); radarCtx.stroke();
     const cosY = Math.cos(flight.yaw), sinY = Math.sin(flight.yaw), scale = (cx - 10) / 760;
     const projectBlip = (wx, wz) => {
-      const dx = wx - flight.position.x, dz = wz - flight.position.z;
-      const px = cx + (dx * cosY - dz * sinY) * scale, py = cy + (dx * sinY + dz * cosY) * scale;
-      const dist = Math.hypot(px - cx, py - cy);
-      return dist > cx - 8 ? [cx + ((px - cx) * (cx - 8)) / dist, cy + ((py - cy) * (cx - 8)) / dist] : [px, py];
+      const dx = wx - flight.position.x, dz = wz - flight.position.z, px = cx + (dx * cosY - dz * sinY) * scale, py = cy + (dx * sinY + dz * cosY) * scale, d = Math.hypot(px - cx, py - cy);
+      return d > cx - 8 ? [cx + ((px - cx) * (cx - 8)) / d, cy + ((py - cy) * (cx - 8)) / d] : [px, py];
     };
-
     const drawDot = (wx, wz, rad, fill, stroke = false) => {
       const [bx, by] = projectBlip(wx, wz);
       radarCtx.beginPath(); radarCtx.arc(bx, by, rad, 0, Math.PI * 2);
-      if (stroke) { radarCtx.strokeStyle = fill; radarCtx.lineWidth = 2; radarCtx.stroke(); }
-      else { radarCtx.fillStyle = fill; radarCtx.fill(); }
+      if (stroke) { radarCtx.strokeStyle = fill; radarCtx.lineWidth = 2; radarCtx.stroke(); } else { radarCtx.fillStyle = fill; radarCtx.fill(); }
     };
     for (const p of sectorRuntime.planets) drawDot(p.data.position[0], p.data.position[2], 5.5, p.data.kind === 'singularity' ? '#ff9838' : '#3ad6ff');
-    if (sectorRuntime.station) {
-      const [sx, sy] = projectBlip(sectorRuntime.station.data.position[0], sectorRuntime.station.data.position[2]);
-      radarCtx.fillStyle = '#ffffff'; radarCtx.fillRect(sx - 4, sy - 4, 8, 8);
-    }
+    if (sectorRuntime.station) { const [sx, sy] = projectBlip(sectorRuntime.station.data.position[0], sectorRuntime.station.data.position[2]); radarCtx.fillStyle = '#fff'; radarCtx.fillRect(sx - 4, sy - 4, 8, 8); }
     for (const sat of sectorRuntime.satellites) drawDot(sat.data.position[0], sat.data.position[2], 3.5, sat.data.repaired ? '#4affc4' : '#ff4d4d');
     for (const gate of sectorRuntime.stargates) drawDot(gate.data.position[0], gate.data.position[2], 6, gate.data.active ? '#7afcff' : '#ffaa44', true);
-    radarCtx.fillStyle = '#ffffff';
-    radarCtx.beginPath(); radarCtx.moveTo(cx, cy - 5); radarCtx.lineTo(cx + 4, cy + 4); radarCtx.lineTo(cx - 4, cy + 4); radarCtx.closePath(); radarCtx.fill();
+    radarCtx.fillStyle = '#fff'; radarCtx.beginPath(); radarCtx.moveTo(cx, cy - 5); radarCtx.lineTo(cx + 4, cy + 4); radarCtx.lineTo(cx - 4, cy + 4); radarCtx.closePath(); radarCtx.fill();
   }
 
   return {
     get isStationOpen() { return dockedOpen; },
-    setStationModalOpen(open, campaign) {
-      dockedOpen = open;
-      elStationModal?.classList.toggle('hidden', !open);
-      if (open && campaign) rebuildStationCards(campaign);
-    },
+    setStationModalOpen(open, campaign) { dockedOpen = open; elStationModal?.classList.toggle('hidden', !open); if (open && campaign) rebuildStationCards(campaign); },
     refreshStationCards: rebuildStationCards,
     updateExpeditionHud(campaign, flight, sectorRuntime, droneBay, contextText, nearestTargetText) {
       const spec = campaign.shipSpec, fuelPct = Math.round((campaign.fuel / spec.maxFuel) * 100), hullPct = Math.round((campaign.hull / spec.maxHull) * 100);
@@ -97,7 +85,7 @@ export function createExpeditionHudController(callbacks) {
 
       elDataValue.textContent = `${campaign.surveyDataTB.toLocaleString('en-US')} TB`;
       elCycleValue.textContent = `CYCLE ${campaign.cycle.toFixed(1)}`;
-      elPillDrones.textContent = droneBay.isDeployed ? `DRONES ACTIVE ×${droneBay.activeCount}` : 'DRONES STANDBY [F]';
+      elPillDrones.textContent = droneBay.isDeployed ? `DRONES ACTIVE ×${droneBay.activeCount}` : 'DRONES STANDBY [R]';
       elPillDrones.className = droneBay.isDeployed ? 'pill' : 'pill pill-dim';
       elPillDrift.textContent = flight.inertialDrift ? 'INERTIAL DRIFT [0 FUEL]' : 'NEWTONIAN ASSIST';
       elPillDrift.className = flight.inertialDrift ? 'pill pill-gold' : 'pill pill-dim';

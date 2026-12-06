@@ -55,50 +55,29 @@ export function buildMeridianArkStation(stationSpec) {
 
   const wheels = [];
   for (const cfg of [{ y: -0.08 * H, radius: 0.27 * H, tube: 0.032 * H, speed: 0.36 }, { y: 0.32 * H, radius: 0.205 * H, tube: 0.025 * H, speed: -0.52 }]) {
-    const wheelGroup = new THREE.Group();
-    wheelGroup.position.y = cfg.y;
+    const wheelGroup = new THREE.Group(); wheelGroup.position.y = cfg.y;
     addS(wheelGroup, new THREE.TorusGeometry(cfg.radius, cfg.tube, 12, 48), mats.hullMat).rotation.x = Math.PI / 2;
     addS(wheelGroup, new THREE.TorusGeometry(cfg.radius * 0.89, cfg.tube * 0.28, 8, 48), mats.precursorGlyphMat).rotation.x = Math.PI / 2;
-    for (let i = 0; i < 3; i++) {
-      const spoke = addS(wheelGroup, new THREE.CylinderGeometry(0.01 * H, 0.012 * H, cfg.radius * 1.92, 6, 1), mats.darkTrim);
-      spoke.rotation.set(0, (i / 6) * Math.PI * 2, Math.PI / 2);
-    }
-    root.add(wheelGroup);
-    wheels.push({ group: wheelGroup, speed: cfg.speed });
+    for (let i = 0; i < 3; i++) addS(wheelGroup, new THREE.CylinderGeometry(0.01 * H, 0.012 * H, cfg.radius * 1.92, 6, 1), mats.darkTrim).rotation.set(0, (i / 6) * Math.PI * 2, Math.PI / 2);
+    root.add(wheelGroup); wheels.push({ group: wheelGroup, speed: cfg.speed });
   }
-
   for (let i = 0; i < 4; i++) {
     const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
     addS(root, new THREE.BoxGeometry(0.22 * H, 0.065 * H, 0.008 * H), mats.solarMat, Math.cos(ang) * 0.17 * H, -0.31 * H, Math.sin(ang) * 0.17 * H).rotation.y = -ang;
   }
-
   const shieldUniforms = { uTime: { value: 0 } };
   const shieldMat = new THREE.ShaderMaterial({
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, uniforms: shieldUniforms,
     vertexShader: `varying vec2 vC; void main(){ vC=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vC; uniform float uTime;
-      void main(){
-        float r = length(vC); if (r > 1.0) discard;
-        float rim = smoothstep(0.64, 0.98, r);
-        float rings = (0.5 + 0.5 * sin(r * 26.0 - uTime * 3.4)) * smoothstep(0.18, 0.85, r);
-        float grid = smoothstep(0.92, 1.0, abs(sin(vC.x * 14.0)) * abs(sin(vC.y * 14.0)));
-        float alpha = (0.032 + 0.055 * rings + 0.04 * grid + 0.46 * pow(rim, 1.8)) * (1.0 - smoothstep(0.96, 1.0, r));
-        vec3 col = mix(vec3(0.18, 0.78, 1.0), vec3(0.68, 0.98, 1.0), rim);
-        gl_FragColor = vec4(col, alpha);
-      }`,
+    fragmentShader: `varying vec2 vC; uniform float uTime; void main(){ float r=length(vC); if(r>1.0) discard; float rim=smoothstep(0.64,0.98,r), rings=(0.5+0.5*sin(r*26.0-uTime*3.4))*smoothstep(0.18,0.85,r), grid=smoothstep(0.92,1.0,abs(sin(vC.x*14.0))*abs(sin(vC.y*14.0))); gl_FragColor=vec4(mix(vec3(0.18,0.78,1.0),vec3(0.68,0.98,1.0),rim),(0.032+0.055*rings+0.04*grid+0.46*pow(rim,1.8))*(1.0-smoothstep(0.96,1.0,r))); }`,
   });
-  const dockBayGroup = new THREE.Group();
-  dockBayGroup.position.set(0, 0.11 * H, 0.14 * H);
+  const dockBayGroup = new THREE.Group(); dockBayGroup.position.set(0, 0.11 * H, 0.14 * H);
   addS(dockBayGroup, new THREE.TorusGeometry(0.115 * H, 0.013 * H, 10, 36), mats.darkTrim);
   addS(dockBayGroup, new THREE.TorusGeometry(0.105 * H, 0.0045 * H, 8, 36), mats.precursorGlyphMat);
   addS(dockBayGroup, new THREE.CircleGeometry(0.105 * H, 40), shieldMat);
   dockBayGroup.add(createRadialGlowSprite(0x3eeaff, 38, 38, 0.16));
-  root.add(dockBayGroup);
-
-  const stationLight = new THREE.PointLight(0x4ee8ff, 2.8, 320, 1.4);
-  stationLight.position.set(0, 0.12 * H, 0.2 * H);
-  root.add(stationLight);
+  const stationLight = new THREE.PointLight(0x4ee8ff, 2.8, 320, 1.4); stationLight.position.set(0, 0.12 * H, 0.2 * H);
+  root.add(dockBayGroup, stationLight);
 
   return {
     root, data: stationSpec,

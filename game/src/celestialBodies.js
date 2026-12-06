@@ -5,50 +5,20 @@ import { createSeededRng, fbmNoise2D } from './rng.js';
 import { createRadialGlowSprite, getRadialGlowTexture } from './shipMesh.js';
 
 export function buildSectorBackdrop(sectorMeta, seed = 101) {
-  const group = new THREE.Group();
-  const rng = createSeededRng(seed + sectorMeta.index * 4099);
-
-  // Volumetric Nebula Sky-Dome Shader
-  const skyGeo = new THREE.SphereGeometry(3400, 36, 24);
+  const group = new THREE.Group(), rng = createSeededRng(seed + sectorMeta.index * 4099);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: {
-      uTop: { value: new THREE.Color(sectorMeta.skyTop) }, uMid: { value: new THREE.Color(sectorMeta.skyMid) },
-      uNebA: { value: new THREE.Color(sectorMeta.skyNebulaA) }, uNebB: { value: new THREE.Color(sectorMeta.skyNebulaB) },
-      uSeed: { value: sectorMeta.index * 3.7 + 1.2 },
-    },
+    uniforms: { uTop: { value: new THREE.Color(sectorMeta.skyTop) }, uMid: { value: new THREE.Color(sectorMeta.skyMid) }, uNebA: { value: new THREE.Color(sectorMeta.skyNebulaA) }, uNebB: { value: new THREE.Color(sectorMeta.skyNebulaB) }, uSeed: { value: sectorMeta.index * 3.7 + 1.2 } },
     vertexShader: `varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec3 vDir; uniform vec3 uTop,uMid,uNebA,uNebB; uniform float uSeed;
-      float h3(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7))+uSeed)*43758.5453); }
-      float n3(vec3 p){
-        vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-        return mix(
-          mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
-          mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);
-      }
-      float fbm(vec3 p){ float v=0.0,a=0.52; for(int i=0;i<4;i++){ v+=a*n3(p); p*=2.08; a*=0.5; } return v; }
-      void main(){
-        vec3 d=normalize(vDir);
-        float band=exp(-abs(d.y*2.4-0.15*sin(d.x*3.0)));
-        float n1=fbm(d*3.2+vec3(uSeed,0.0,-uSeed)), n2=fbm(d*6.5-vec3(0.5,uSeed,1.1));
-        vec3 col=mix(uTop,uMid,clamp(0.5+0.5*(1.0-abs(d.y)),0.0,1.0));
-        col+=uNebA*smoothstep(0.42,0.85,n1)*(0.38+0.55*band)+uNebB*smoothstep(0.48,0.88,n2)*0.42;
-        gl_FragColor=vec4(col,1.0);
-      }`,
+    fragmentShader: `varying vec3 vDir; uniform vec3 uTop,uMid,uNebA,uNebB; uniform float uSeed; float h3(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7))+uSeed)*43758.5453); } float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); } float fbm(vec3 p){ float v=0.0,a=0.52; for(int i=0;i<4;i++){ v+=a*n3(p); p*=2.08; a*=0.5; } return v; } void main(){ vec3 d=normalize(vDir); float band=exp(-abs(d.y*2.4-0.15*sin(d.x*3.0))), n1=fbm(d*3.2+vec3(uSeed,0.0,-uSeed)), n2=fbm(d*6.5-vec3(0.5,uSeed,1.1)); vec3 col=mix(uTop,uMid,clamp(0.5+0.5*(1.0-abs(d.y)),0.0,1.0))+uNebA*smoothstep(0.42,0.85,n1)*(0.38+0.55*band)+uNebB*smoothstep(0.48,0.88,n2)*0.42; gl_FragColor=vec4(col,1.0); }`,
   });
-  group.add(new THREE.Mesh(skyGeo, skyMat));
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(3400, 36, 24), skyMat));
 
-  const starCount = 2400;
-  const positions = new Float32Array(starCount * 3);
-  const colors = new Float32Array(starCount * 3);
+  const starCount = 2400, positions = new Float32Array(starCount * 3), colors = new Float32Array(starCount * 3);
   const starTints = [new THREE.Color(0xffffff), new THREE.Color(0x9eeaff), new THREE.Color(0xffdfa6), new THREE.Color(0xd5b8ff)];
   for (let i = 0; i < starCount; i++) {
-    const u = rng.range(-1, 1), theta = rng.range(0, Math.PI * 2), s = Math.sqrt(Math.max(0, 1 - u * u)), rad = rng.range(1850, 3100);
-    positions[i * 3] = rad * s * Math.cos(theta);
-    positions[i * 3 + 1] = rad * u;
-    positions[i * 3 + 2] = rad * s * Math.sin(theta);
-    const c = starTints[i % 4], b = rng.range(0.55, 1.0);
+    const u = rng.range(-1, 1), theta = rng.range(0, Math.PI * 2), s = Math.sqrt(Math.max(0, 1 - u * u)), rad = rng.range(1850, 3100), c = starTints[i % 4], b = rng.range(0.55, 1.0);
+    positions[i * 3] = rad * s * Math.cos(theta); positions[i * 3 + 1] = rad * u; positions[i * 3 + 2] = rad * s * Math.sin(theta);
     colors[i * 3] = c.r * b; colors[i * 3 + 1] = c.g * b; colors[i * 3 + 2] = c.b * b;
   }
   const starGeo = new THREE.BufferGeometry();
@@ -123,42 +93,21 @@ function createSoftBeamMaterial(hexTop, hexCore, maxAlpha = 0.46) {
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uColA: { value: new THREE.Color(hexTop) }, uColB: { value: new THREE.Color(hexCore) }, uAlpha: { value: maxAlpha }, uTime: { value: 0 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv; uniform vec3 uColA, uColB; uniform float uAlpha, uTime;
-      void main(){
-        float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
-        float radial = pow(clamp(across, 0.0, 1.0), 2.2);
-        float ends = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.58, 1.0, vUv.y));
-        float wisp = 0.78 + 0.22 * sin(vUv.y * 18.0 - uTime * 4.5 + vUv.x * 6.28);
-        vec3 col = mix(uColA, uColB, pow(across, 1.8));
-        gl_FragColor = vec4(col, radial * ends * wisp * uAlpha);
-      }`,
+    fragmentShader: `varying vec2 vUv; uniform vec3 uColA,uColB; uniform float uAlpha,uTime; void main(){ float across=1.0-abs(vUv.x*2.0-1.0), radial=pow(clamp(across,0.0,1.0),2.2), ends=smoothstep(0.0,0.22,vUv.y)*(1.0-smoothstep(0.58,1.0,vUv.y)), wisp=0.78+0.22*sin(vUv.y*18.0-uTime*4.5+vUv.x*6.28); gl_FragColor=vec4(mix(uColA,uColB,pow(across,1.8)),radial*ends*wisp*uAlpha); }`,
   });
 }
 
 export function buildCelestialBodyMesh(spec, seed = 2026) {
-  const root = new THREE.Group();
-  root.position.fromArray(spec.position);
+  const root = new THREE.Group(); root.position.fromArray(spec.position);
   let accretionUniforms = null, sphereMesh = null, pulsarPivot = null;
 
   if (spec.kind === 'singularity') {
-    root.add(new THREE.Mesh(new THREE.SphereGeometry(spec.radius, 36, 28), new THREE.MeshBasicMaterial({ color: 0x020104 })));
-    root.add(createFresnelAtmosphereMesh(spec.radius * 1.06, 0xffaa3b, 2.2));
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(spec.radius, 36, 28), new THREE.MeshBasicMaterial({ color: 0x020104 })), createFresnelAtmosphereMesh(spec.radius * 1.06, 0xffaa3b, 2.2));
     accretionUniforms = { uTime: { value: 0 } };
     const diskMat = new THREE.ShaderMaterial({
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, uniforms: accretionUniforms,
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `
-        varying vec2 vUv; uniform float uTime;
-        void main(){
-          float r=length(vUv); if(r<0.27||r>1.0) discard;
-          float ang=atan(vUv.y,vUv.x);
-          float s1=sin(ang*7.0-r*22.0+uTime*3.4)*0.5+0.5, s2=sin(ang*13.0-r*34.0+uTime*5.2)*0.5+0.5;
-          float rad=smoothstep(0.27,0.36,r)*(1.0-smoothstep(0.62,1.0,r));
-          vec3 col=mix(vec3(1.0,0.95,0.78),vec3(1.0,0.52,0.12),smoothstep(0.3,0.62,r));
-          col=mix(col,vec3(0.78,0.16,0.06),smoothstep(0.62,0.96,r));
-          gl_FragColor=vec4(col*1.45,rad*(0.55+0.45*mix(s1,s2,0.45)));
-        }`,
+      fragmentShader: `varying vec2 vUv; uniform float uTime; void main(){ float r=length(vUv); if(r<0.27||r>1.0) discard; float ang=atan(vUv.y,vUv.x), s1=sin(ang*7.0-r*22.0+uTime*3.4)*0.5+0.5, s2=sin(ang*13.0-r*34.0+uTime*5.2)*0.5+0.5, rad=smoothstep(0.27,0.36,r)*(1.0-smoothstep(0.62,1.0,r)); vec3 col=mix(mix(vec3(1.0,0.95,0.78),vec3(1.0,0.52,0.12),smoothstep(0.3,0.62,r)),vec3(0.78,0.16,0.06),smoothstep(0.62,0.96,r)); gl_FragColor=vec4(col*1.45,rad*(0.55+0.45*mix(s1,s2,0.45))); }`,
     });
     const outer = spec.accretionOuter || 235;
     const disk = new THREE.Mesh(new THREE.PlaneGeometry(outer * 2, outer * 2), diskMat);

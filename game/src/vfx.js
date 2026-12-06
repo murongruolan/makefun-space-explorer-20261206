@@ -1,33 +1,22 @@
 // VFX #2 & Glow Suite: Radial additive bloom sprites, multi-nozzle plasma plumes, wake stream, RCS puffs & callouts.
-
 import * as THREE from 'three';
 import { createRadialGlowSprite, getRadialGlowTexture } from './shipMesh.js';
 
-const tmpWorldPos = new THREE.Vector3();
-const tmpWorldQuat = new THREE.Quaternion();
-const tmpProj = new THREE.Vector3();
-
+const tmpWorldPos = new THREE.Vector3(), tmpWorldQuat = new THREE.Quaternion(), tmpProj = new THREE.Vector3();
 export { createRadialGlowSprite };
 
 export function createThrusterPlumeRig(shipAssembly, worldScene) {
-  const palette = shipAssembly.spec.palette;
-  const plumes = [];
-
+  const palette = shipAssembly.spec.palette, plumes = [];
   const outerMat = new THREE.MeshBasicMaterial({ color: palette.plumeFull, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-
   for (const sock of shipAssembly.engineSockets) {
-    const holder = new THREE.Group();
-    holder.position.copy(sock.position);
-    const outerGeo = new THREE.CylinderGeometry(sock.radius * 0.98, sock.radius * 0.08, 1.0, 12, 1, true);
-    outerGeo.translate(0, -0.5, 0); outerGeo.rotateX(-Math.PI / 2);
-    const coreGeo = new THREE.CylinderGeometry(sock.radius * 0.52, sock.radius * 0.04, 0.72, 10, 1, true);
-    coreGeo.translate(0, -0.36, 0); coreGeo.rotateX(-Math.PI / 2);
+    const holder = new THREE.Group(); holder.position.copy(sock.position);
+    const outerGeo = new THREE.CylinderGeometry(sock.radius * 0.98, sock.radius * 0.08, 1.0, 12, 1, true); outerGeo.translate(0, -0.5, 0); outerGeo.rotateX(-Math.PI / 2);
+    const coreGeo = new THREE.CylinderGeometry(sock.radius * 0.52, sock.radius * 0.04, 0.72, 10, 1, true); coreGeo.translate(0, -0.36, 0); coreGeo.rotateX(-Math.PI / 2);
     holder.add(new THREE.Mesh(outerGeo, outerMat), new THREE.Mesh(coreGeo, coreMat));
     const rootHalo = createRadialGlowSprite(palette.plumeFull, sock.radius * 5.2, sock.radius * 5.2, 0.85);
     rootHalo.position.copy(sock.position).add(new THREE.Vector3(0, 0, 0.18));
-    shipAssembly.root.add(rootHalo, holder);
-    plumes.push({ holder, sock, rootHalo });
+    shipAssembly.root.add(rootHalo, holder); plumes.push({ holder, sock, rootHalo });
   }
 
   const wakeCount = 84, wakePos = new Float32Array(wakeCount * 3), wakeData = [];
@@ -89,26 +78,20 @@ export function createThrusterPlumeRig(shipAssembly, worldScene) {
 }
 
 export function createRcsAttitudePuffSystem(shipAssembly) {
-  const puffs = [];
-  const baseMat = new THREE.MeshBasicMaterial({ color: 0xd9fbff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const puffs = [], baseMat = new THREE.MeshBasicMaterial({ color: 0xd9fbff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   for (const rcs of shipAssembly.rcsSockets) {
-    const coneGeo = new THREE.CylinderGeometry(0.12, 0.65, 2.4, 8, 1, true);
-    coneGeo.translate(0, 1.2, 0);
+    const coneGeo = new THREE.CylinderGeometry(0.12, 0.65, 2.4, 8, 1, true); coneGeo.translate(0, 1.2, 0);
     const mesh = new THREE.Mesh(coneGeo, baseMat.clone());
     mesh.position.fromArray(rcs.pos);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(rcs.dir[0], rcs.dir[1], rcs.dir[2]).normalize());
-    mesh.visible = false;
-    shipAssembly.root.add(mesh);
-    puffs.push({ mesh, rcs });
+    mesh.visible = false; shipAssembly.root.add(mesh); puffs.push({ mesh, rcs });
   }
   return {
     update(flight, elapsed) {
       const yaw = flight.yawInput, pulse = 0.76 + 0.24 * Math.sin(elapsed * 52.0);
       for (const { mesh, rcs } of puffs) {
         const isFore = rcs.pos[2] < 0;
-        const active = (yaw > 0.1 && ((rcs.side > 0 && isFore) || (rcs.side < 0 && !isFore))) ||
-          (yaw < -0.1 && ((rcs.side < 0 && isFore) || (rcs.side > 0 && !isFore))) ||
-          (flight.braking && isFore) || (Math.abs(flight.pitchInput) > 0.2 && isFore);
+        const active = (yaw > 0.1 && ((rcs.side > 0 && isFore) || (rcs.side < 0 && !isFore))) || (yaw < -0.1 && ((rcs.side < 0 && isFore) || (rcs.side > 0 && !isFore))) || (flight.braking && isFore) || (Math.abs(flight.pitchInput) > 0.2 && isFore);
         mesh.visible = active;
         if (active) { mesh.material.opacity = 0.68 * pulse; mesh.scale.set(1, 0.8 + 0.45 * pulse, 1); }
       }
@@ -122,15 +105,12 @@ export function createFloatingCalloutManager(containerEl) {
     spawn(worldPos, text, tone = 'cyan') {
       if (!containerEl) return;
       const el = document.createElement('div');
-      el.className = tone === 'gold' ? 'callout-tag gold' : 'callout-tag';
-      el.textContent = text;
-      containerEl.appendChild(el);
-      items.push({ el, pos: worldPos.clone(), age: 0, maxAge: 2.1 });
+      el.className = tone === 'gold' ? 'callout-tag gold' : 'callout-tag'; el.textContent = text;
+      containerEl.appendChild(el); items.push({ el, pos: worldPos.clone(), age: 0, maxAge: 2.1 });
     },
     update(camera, dt) {
       for (let i = items.length - 1; i >= 0; i--) {
-        const it = items[i];
-        it.age += dt; it.pos.y += 6.5 * dt;
+        const it = items[i]; it.age += dt; it.pos.y += 6.5 * dt;
         if (it.age >= it.maxAge) { it.el.remove(); items.splice(i, 1); continue; }
         tmpProj.copy(it.pos).project(camera);
         if (tmpProj.z > 1) { it.el.style.display = 'none'; continue; }

@@ -1,19 +1,12 @@
 // Procedural & authored 3-Sector spatial layout generator: planets, slingshot wells, stations, relays, relics & stargates.
-
 import { STAR_SECTORS } from './config.js';
 import { createSeededRng } from './rng.js';
 
 export function generateStarSectorLayout(sectorIndex, globalSeed = 20261206, campaignState = null) {
-  const sectorMeta = STAR_SECTORS[sectorIndex] || STAR_SECTORS[0];
-  const rng = createSeededRng(globalSeed + (sectorIndex + 1) * 7919);
-  const discoveredIds = campaignState ? campaignState.discoveredSiteIds : new Set();
-  const repairedIds = campaignState ? campaignState.repairedRelayIds : new Set();
+  const sectorMeta = STAR_SECTORS[sectorIndex] || STAR_SECTORS[0], rng = createSeededRng(globalSeed + (sectorIndex + 1) * 7919);
+  const discoveredIds = campaignState ? campaignState.discoveredSiteIds : new Set(), repairedIds = campaignState ? campaignState.repairedRelayIds : new Set();
   const unlockedGates = campaignState ? campaignState.unlockedGates : new Set(['gate_return_0', 'gate_return_1']);
-
-  const layout = {
-    sectorIndex, meta: sectorMeta, spawnPos: [0, 12, 240], spawnYaw: 0,
-    station: null, planets: [], hazards: [], stargates: [], satellites: [], megastructures: [], resourceNodes: [],
-  };
+  const layout = { sectorIndex, meta: sectorMeta, spawnPos: [0, 12, 240], spawnYaw: 0, station: null, planets: [], hazards: [], stargates: [], satellites: [], megastructures: [], resourceNodes: [] };
 
   if (sectorIndex === 0) {
     layout.spawnPos = [-92, 14, 178]; layout.spawnYaw = -0.22;

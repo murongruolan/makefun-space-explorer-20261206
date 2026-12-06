@@ -1,6 +1,4 @@
-// Pure WebAudio sci-fi synthesizer: engine hum, sonar pulse chord, discovery arpeggio, drone laser & stargate warp.
-// Strictly lazy-initialized ONLY on real user input — zero AudioContext created in ?shot= screenshot mode.
-
+// Lazy WebAudio sci-fi synth (zero AudioContext in ?shot= mode).
 export function createSciFiAudioEngine(isShotMode = false) {
   let ctx = null, humOsc = null, humGain = null, humFilter = null;
 

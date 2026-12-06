@@ -1,6 +1,4 @@
 // Parametric 3D spacecraft meshes + 1024x1024 Canvas2D-baked 5-map PBR suite for 3 playable ships.
-// All vessels use Y-up, -Z forward, DoubleSide hard-surface plating, glowing emissives & thruster/RCS sockets.
-
 import * as THREE from 'three';
 import { PLAYABLE_SHIPS } from './config.js';
 import { fbmNoise2D } from './rng.js';
@@ -12,8 +10,7 @@ export function getRadialGlowTexture() {
   if (!glowSpriteTex) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
-    grad.addColorStop(0.0, 'rgba(255,255,255,1)'); grad.addColorStop(0.24, 'rgba(205,248,255,0.82)');
-    grad.addColorStop(0.56, 'rgba(84,206,255,0.26)'); grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+    [[0, 'rgba(255,255,255,1)'], [0.24, 'rgba(205,248,255,0.82)'], [0.56, 'rgba(84,206,255,0.26)'], [1, 'rgba(0,0,0,0)']].forEach(([p, s]) => grad.addColorStop(p, s));
     g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     glowSpriteTex = new THREE.CanvasTexture(c); glowSpriteTex.colorSpace = THREE.SRGBColorSpace;
   }
@@ -22,40 +19,25 @@ export function getRadialGlowTexture() {
 
 export function createRadialGlowSprite(colorHex = 0x5ef8ff, scaleX = 14, scaleY = scaleX, opacity = 0.78) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: getRadialGlowTexture(), color: colorHex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
-  s.scale.set(scaleX, scaleY, 1);
-  return s;
+  s.scale.set(scaleX, scaleY, 1); return s;
 }
 
 export function bakeHardSurfacePbrSuite(shipKey, palette) {
   if (pbrCache.has(shipKey)) return pbrCache.get(shipKey);
-
-  const size = 1024;
-  const mkC = () => { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; };
+  const size = 1024, mkC = () => { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; };
   const [colC, col] = mkC(), [metC, met] = mkC(), [rghC, rgh] = mkC(), [bmpC, bmp] = mkC(), [emiC, emi] = mkC();
-
-  col.fillStyle = palette.primary; col.fillRect(0, 0, size, size);
-  met.fillStyle = '#969696'; met.fillRect(0, 0, size, size);
-  rgh.fillStyle = '#585858'; rgh.fillRect(0, 0, size, size);
-  bmp.fillStyle = '#808080'; bmp.fillRect(0, 0, size, size);
-  emi.fillStyle = '#000000'; emi.fillRect(0, 0, size, size);
-
+  [[col, palette.primary], [met, '#969696'], [rgh, '#585858'], [bmp, '#808080'], [emi, '#000']].forEach(([g, f]) => { g.fillStyle = f; g.fillRect(0, 0, size, size); });
   col.fillStyle = palette.secondary; col.fillRect(0, 0, size, 210); col.fillRect(0, 760, size, 264);
-  met.fillStyle = '#c8c8c8'; met.fillRect(0, 0, size, 210);
-  rgh.fillStyle = '#3c3c3c'; rgh.fillRect(0, 0, size, 210);
-
+  met.fillStyle = '#c8c8c8'; met.fillRect(0, 0, size, 210); rgh.fillStyle = '#3c3c3c'; rgh.fillRect(0, 0, size, 210);
   col.fillStyle = palette.trim; col.fillRect(0, 214, size, 34); col.fillRect(0, 722, size, 28);
-  met.fillStyle = '#e6e6e6'; met.fillRect(0, 214, size, 34);
-  rgh.fillStyle = '#282828'; rgh.fillRect(0, 214, size, 34);
+  met.fillStyle = '#e6e6e6'; met.fillRect(0, 214, size, 34); rgh.fillStyle = '#282828'; rgh.fillRect(0, 214, size, 34);
 
   const seedBase = shipKey.charCodeAt(0) * 131;
   for (let py = 0; py < size; py += 32) {
     for (let px = 0; px < size; px += 64) {
-      const n = fbmNoise2D(px * 0.015, py * 0.015, 3, seedBase), shade = Math.floor((n - 0.5) * 34);
-      col.fillStyle = shade >= 0 ? `rgba(255,255,255,${shade / 255})` : `rgba(0,0,0,${-shade / 255})`;
-      col.fillRect(px + 2, py + 2, 60, 28);
-      const rVal = Math.max(28, Math.min(185, Math.floor(68 + (n - 0.5) * 75)));
-      rgh.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
-      rgh.fillRect(px + 2, py + 2, 60, 28);
+      const n = fbmNoise2D(px * 0.015, py * 0.015, 3, seedBase), shade = Math.floor((n - 0.5) * 34), rVal = Math.max(28, Math.min(185, Math.floor(68 + (n - 0.5) * 75)));
+      col.fillStyle = shade >= 0 ? `rgba(255,255,255,${shade / 255})` : `rgba(0,0,0,${-shade / 255})`; col.fillRect(px + 2, py + 2, 60, 28);
+      rgh.fillStyle = `rgb(${rVal},${rVal},${rVal})`; rgh.fillRect(px + 2, py + 2, 60, 28);
     }
   }
 
@@ -80,45 +62,33 @@ export function bakeHardSurfacePbrSuite(shipKey, palette) {
   for (let ex = 48; ex < size; ex += 192) emi.fillRect(ex, 384, 38, 7);
 
   const toTex = (canvas, isSRGB = false) => {
-    const t = new THREE.CanvasTexture(canvas);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    const t = new THREE.CanvasTexture(canvas); t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4; t.needsUpdate = true;
-    return t;
+    t.anisotropy = 4; t.needsUpdate = true; return t;
   };
-  const material = new THREE.MeshStandardMaterial({
-    map: toTex(colC, true), metalnessMap: toTex(metC, false), roughnessMap: toTex(rghC, false),
-    bumpMap: toTex(bmpC, false), bumpScale: 0.12, emissive: new THREE.Color(0xffffff),
-    emissiveMap: toTex(emiC, true), emissiveIntensity: 1.35, metalness: 0.72, roughness: 0.36, side: THREE.DoubleSide,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.secondary), metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide });
-  const glowMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.emissive), emissive: new THREE.Color(palette.emissive), emissiveIntensity: 2.4, roughness: 0.15, metalness: 0.2, side: THREE.DoubleSide });
-  const accentGlowMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.trim), emissive: new THREE.Color(palette.trim), emissiveIntensity: 1.85, roughness: 0.22, metalness: 0.65, side: THREE.DoubleSide });
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x0b2540, emissive: 0x176996, emissiveIntensity: 0.75, metalness: 0.92, roughness: 0.08, side: THREE.DoubleSide });
-  const suite = { material, trimMat, glowMat, accentGlowMat, canopyMat };
+  const suite = {
+    material: new THREE.MeshStandardMaterial({ map: toTex(colC, true), metalnessMap: toTex(metC, false), roughnessMap: toTex(rghC, false), bumpMap: toTex(bmpC, false), bumpScale: 0.12, emissive: new THREE.Color(0xffffff), emissiveMap: toTex(emiC, true), emissiveIntensity: 1.35, metalness: 0.72, roughness: 0.36, side: THREE.DoubleSide }),
+    trimMat: new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.secondary), metalness: 0.85, roughness: 0.25, side: THREE.DoubleSide }),
+    glowMat: new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.emissive), emissive: new THREE.Color(palette.emissive), emissiveIntensity: 2.4, roughness: 0.15, metalness: 0.2, side: THREE.DoubleSide }),
+    accentGlowMat: new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.trim), emissive: new THREE.Color(palette.trim), emissiveIntensity: 1.85, roughness: 0.22, metalness: 0.65, side: THREE.DoubleSide }),
+    canopyMat: new THREE.MeshStandardMaterial({ color: 0x0b2540, emissive: 0x176996, emissiveIntensity: 0.75, metalness: 0.92, roughness: 0.08, side: THREE.DoubleSide }),
+  };
   pbrCache.set(shipKey, suite);
   return suite;
 }
 
-function makeExtrudedWingPlate(points2D, thickness, mat) {
-  const shape = new THREE.Shape();
-  points2D.forEach(([x, y], idx) => (idx === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelThickness: thickness * 0.32, bevelSize: thickness * 0.28, bevelSegments: 2 });
-  geo.rotateX(Math.PI / 2); geo.center();
-  return new THREE.Mesh(geo, mat);
+function makeExtrudedWingPlate(pts, d, mat) {
+  const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i === 0 ? s.moveTo(x, y) : s.lineTo(x, y))); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: d * 0.32, bevelSize: d * 0.28, bevelSegments: 2 });
+  g.rotateX(Math.PI / 2); g.center(); return new THREE.Mesh(g, mat);
 }
-
 function cylZ(rt, rb, len, seg = 8, open = false) { const g = new THREE.CylinderGeometry(rt, rb, len, seg, 1, open); g.rotateX(Math.PI / 2); return g; }
 function addM(parent, geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
 
 export function buildForwardSweptInterceptor(spec, suite) {
   const L = spec.length, group = new THREE.Group(), engineSockets = [], rcsSockets = [];
-  const hullGeo = cylZ(0.055 * L, 0.135 * L, 0.92 * L, 6); hullGeo.scale(1.18, 0.72, 1.0);
-  addM(group, hullGeo, suite.material, 0, 0, -0.03 * L);
-  const canopyGeo = cylZ(0.045 * L, 0.095 * L, 0.36 * L, 6); canopyGeo.scale(0.95, 0.85, 1.0);
-  addM(group, canopyGeo, suite.canopyMat, 0, 0.095 * L, -0.1 * L);
-
+  const hullGeo = cylZ(0.055 * L, 0.135 * L, 0.92 * L, 6); hullGeo.scale(1.18, 0.72, 1.0); addM(group, hullGeo, suite.material, 0, 0, -0.03 * L);
+  const canopyGeo = cylZ(0.045 * L, 0.095 * L, 0.36 * L, 6); canopyGeo.scale(0.95, 0.85, 1.0); addM(group, canopyGeo, suite.canopyMat, 0, 0.095 * L, -0.1 * L);
   for (const side of [-1, 1]) {
     const wing = makeExtrudedWingPlate([[0, -0.14 * L], [side * 0.24 * L, 0.16 * L], [side * 0.49 * L, -0.22 * L], [side * 0.45 * L, -0.34 * L], [side * 0.16 * L, -0.04 * L], [0, 0.26 * L]], 0.028 * L, suite.material);
     wing.position.set(side * 0.23 * L, -0.01 * L, 0.04 * L); wing.rotation.z = -side * 0.05; group.add(wing);
@@ -138,13 +108,10 @@ export function buildForwardSweptInterceptor(spec, suite) {
 
 export function buildRingSurveyorFrigate(spec, suite) {
   const L = spec.length, group = new THREE.Group(), spinParts = [], engineSockets = [], rcsSockets = [];
-  const noseGeo = cylZ(0.042 * L, 0.125 * L, 0.52 * L, 8); noseGeo.scale(1.05, 0.82, 1.0);
-  addM(group, noseGeo, suite.material, 0, 0.01 * L, -0.24 * L);
-  const aftGeo = cylZ(0.125 * L, 0.105 * L, 0.5 * L, 8); aftGeo.scale(1.12, 0.88, 1.0);
-  addM(group, aftGeo, suite.material, 0, 0.01 * L, 0.22 * L);
+  const noseGeo = cylZ(0.042 * L, 0.125 * L, 0.52 * L, 8); noseGeo.scale(1.05, 0.82, 1.0); addM(group, noseGeo, suite.material, 0, 0.01 * L, -0.24 * L);
+  const aftGeo = cylZ(0.125 * L, 0.105 * L, 0.5 * L, 8); aftGeo.scale(1.12, 0.88, 1.0); addM(group, aftGeo, suite.material, 0, 0.01 * L, 0.22 * L);
   addM(group, cylZ(0.048 * L, 0.085 * L, 0.32 * L, 6), suite.canopyMat, 0, 0.095 * L, -0.18 * L);
   addM(group, new THREE.OctahedronGeometry(0.075 * L, 1), suite.accentGlowMat, 0, -0.095 * L, -0.08 * L).scale.set(0.75, 0.65, 1.85);
-
   const haloZ = -0.16 * L, haloRadius = 0.365 * L;
   addM(group, new THREE.TorusGeometry(haloRadius, 0.022 * L, 12, 40), suite.material, 0, 0.01 * L, haloZ);
   for (let i = 0; i < 4; i++) {
@@ -157,9 +124,7 @@ export function buildRingSurveyorFrigate(spec, suite) {
     const a = (i / 8) * Math.PI * 2;
     addM(rotorGroup, new THREE.BoxGeometry(0.028 * L, 0.052 * L, 0.045 * L), i % 2 === 0 ? suite.accentGlowMat : suite.glowMat, Math.cos(a) * haloRadius * 0.88, Math.sin(a) * haloRadius * 0.88, 0).rotation.z = a;
   }
-  group.add(rotorGroup);
-  spinParts.push({ mesh: rotorGroup, axis: 'z', baseSpeed: 0.95, scanBoost: 6.5 });
-
+  group.add(rotorGroup); spinParts.push({ mesh: rotorGroup, axis: 'z', baseSpeed: 0.95, scanBoost: 6.5 });
   for (const side of [-1, 1]) {
     const winglet = makeExtrudedWingPlate([[0, -0.06 * L], [side * 0.38 * L, 0.12 * L], [side * 0.35 * L, 0.22 * L], [0, 0.18 * L]], 0.024 * L, suite.material);
     winglet.position.set(side * 0.21 * L, 0, 0.18 * L); group.add(winglet);
@@ -178,12 +143,9 @@ export function buildHeavyDroneCarrier(spec, suite) {
   const keel = makeExtrudedWingPlate([[-0.18 * L, -0.22 * L], [0.18 * L, -0.06 * L], [0.24 * L, 0.32 * L], [-0.12 * L, 0.35 * L]], 0.052 * L, suite.material);
   keel.rotation.z = Math.PI / 2; keel.position.set(0, 0.21 * L, 0.06 * L); group.add(keel);
   addM(group, new THREE.BoxGeometry(0.095 * L, 0.055 * L, 0.22 * L), suite.canopyMat, 0, 0.32 * L, -0.04 * L);
-
   const dishRotor = new THREE.Group(); dishRotor.position.set(0, 0.41 * L, 0.05 * L);
   addM(dishRotor, new THREE.BoxGeometry(0.16 * L, 0.018 * L, 0.032 * L), suite.glowMat);
-  group.add(dishRotor);
-  spinParts.push({ mesh: dishRotor, axis: 'y', baseSpeed: 1.6, scanBoost: 4.5 });
-
+  group.add(dishRotor); spinParts.push({ mesh: dishRotor, axis: 'y', baseSpeed: 1.6, scanBoost: 4.5 });
   for (const side of [-1, 1]) {
     addM(group, new THREE.BoxGeometry(0.11 * L, 0.13 * L, 0.52 * L), suite.material, side * 0.165 * L, -0.015 * L, 0.02 * L);
     addM(group, new THREE.BoxGeometry(0.022 * L, 0.075 * L, 0.36 * L), suite.glowMat, side * 0.222 * L, -0.015 * L, 0.01 * L);
@@ -204,10 +166,8 @@ export function createPlayableShipAssembly(shipId = 'astraea') {
   const spec = PLAYABLE_SHIPS[shipId] || PLAYABLE_SHIPS.astraea, suite = bakeHardSurfacePbrSuite(spec.id, spec.palette);
   const built = spec.id === 'swiftwing' ? buildForwardSweptInterceptor(spec, suite) : spec.id === 'heliopause' ? buildHeavyDroneCarrier(spec, suite) : buildRingSurveyorFrigate(spec, suite);
   const root = new THREE.Group(); root.name = `vessel_${spec.id}`; root.add(built.hullGroup);
-  const shipRimLight = new THREE.PointLight(spec.palette.plumeFull, 2.55, spec.length * 4.2, 1.35);
-  shipRimLight.position.set(0, spec.length * 0.42, spec.length * 0.28);
-  const dorsalFill = new THREE.PointLight(0xeef6ff, 1.65, spec.length * 3.8, 1.4);
-  dorsalFill.position.set(spec.length * 0.28, spec.length * 0.55, -spec.length * 0.18);
-  root.add(shipRimLight, dorsalFill);
-  return { root, hullGroup: built.hullGroup, spinParts: built.spinParts, engineSockets: built.engineSockets, rcsSockets: built.rcsSockets, spec };
+  const rim = new THREE.PointLight(spec.palette.plumeFull, 2.55, spec.length * 4.2, 1.35), fill = new THREE.PointLight(0xeef6ff, 1.65, spec.length * 3.8, 1.4);
+  rim.position.set(0, spec.length * 0.42, spec.length * 0.28); fill.position.set(spec.length * 0.28, spec.length * 0.55, -spec.length * 0.18);
+  root.add(rim, fill);
+  return { ...built, root, spec };
 }

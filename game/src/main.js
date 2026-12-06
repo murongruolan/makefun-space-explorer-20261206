@@ -19,36 +19,26 @@ import { createExpeditionHudController } from './hud.js';
 import { parseShotQueryParams, applyDeterministicShotStaging } from './shots.js';
 
 const { shot, seed, isShotMode } = parseShotQueryParams();
-const rng = createSeededRng(seed);
-const mountEl = document.getElementById('webgl-root');
-const warpFlashEl = document.getElementById('warp-flash');
-const hudOverlayEl = document.getElementById('hud-overlay');
+const rng = createSeededRng(seed), mountEl = document.getElementById('webgl-root'), warpFlashEl = document.getElementById('warp-flash'), hudOverlayEl = document.getElementById('hud-overlay');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18;
 mountEl.appendChild(renderer.domElement);
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.6, 5200);
-const ambientLight = new THREE.AmbientLight(0x5c84b4, 1.08);
-const sunLight = new THREE.DirectionalLight(0xe8f6ff, 2.4);
-sunLight.position.set(420, 320, 380);
-scene.add(ambientLight, sunLight);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.6, 5200);
+const ambientLight = new THREE.AmbientLight(0x5c84b4, 1.08), sunLight = new THREE.DirectionalLight(0xe8f6ff, 2.4);
+sunLight.position.set(420, 320, 380); scene.add(ambientLight, sunLight);
 
-const campaign = createExpeditionCampaignState('astraea');
-const audio = createSciFiAudioEngine(isShotMode);
+const campaign = createExpeditionCampaignState('astraea'), audio = createSciFiAudioEngine(isShotMode);
 const callouts = createFloatingCalloutManager(document.getElementById('floating-callouts'));
-const droneBay = createAutonomousDroneBay(scene);
-const scanner = createHolographicPulseScanner(scene);
-const warpTunnel = createWarpJumpTunnel();
+const droneBay = createAutonomousDroneBay(scene), scanner = createHolographicPulseScanner(scene), warpTunnel = createWarpJumpTunnel();
 scene.add(warpTunnel.mesh);
 
 const starChart = createTacticalStarChartController(document.getElementById('starchart-canvas'), document.getElementById('starchart-modal'), hudOverlayEl, seed);
-document.getElementById('btn-close-chart')?.addEventListener('click', () => starChart.toggle(false));
+document.getElementById('btn-close-chart')?.addEventListener('click', () => { starChart.toggle(false); syncFlightCursor(); });
 
 let sectorGroup = null, sectorRuntime = null, shipAssembly = null, plumeRig = null, rcsRig = null;
 const flight = createFlightState(campaign.shipSpec, [-92, 14, 178], -0.22);
@@ -97,90 +87,98 @@ function loadStarSector(sectorIndex, customSpawn = null) {
 }
 
 const hud = createExpeditionHudController({
-  onCloseStation: () => hud.setStationModalOpen(false, campaign),
+  onCloseStation: () => { hud.setStationModalOpen(false, campaign); syncFlightCursor(); },
   onSelectShip(nextId) { mountPlayableVessel(nextId); hud.refreshStationCards(campaign); },
   onBuyUpgrade(upgradeId) {
     if (purchaseStationUpgrade(campaign, upgradeId)) { droneBay.configureForShip(campaign.shipSpec, campaign.upgrades); hud.refreshStationCards(campaign); }
   },
 });
 
-const input = { keys: new Set(), mouseSteerY: 0, rightDragLastX: 0, rightDragLastY: 0 };
+const cursorEl = document.getElementById('flight-cursor');
+const input = {
+  keys: new Set(), mouseYawVel: 0, mousePitchVel: 0, ctrlHeld: false,
+  cursorX: window.innerWidth * 0.5, cursorY: window.innerHeight * 0.5, lastX: null, lastY: null,
+};
+const releasePointerLock = () => {
+  input.mouseYawVel = input.mousePitchVel = 0; input.lastX = input.lastY = null;
+  if (document.pointerLockElement) document.exitPointerLock?.();
+};
+const syncFlightCursor = () => {
+  if (!cursorEl) return;
+  const hide = isShotMode || input.ctrlHeld || hud.isStationOpen || starChart.isOpen;
+  cursorEl.classList.toggle('hidden', hide);
+  if (!hide) { cursorEl.style.left = `${input.cursorX.toFixed(1)}px`; cursorEl.style.top = `${input.cursorY.toFixed(1)}px`; }
+};
 
 function findContextAction() {
   if (!sectorRuntime) return null;
-  if (sectorRuntime.station && flight.position.distanceTo(sectorRuntime.station.root.position) <= GAME_CONFIG.dockDistance) {
-    return { type: 'dock', prompt: '[E] DOCK AT THE MERIDIAN ARK · REFUEL & SWITCH VESSELS [1/2/3]' };
-  }
+  if (sectorRuntime.station && flight.position.distanceTo(sectorRuntime.station.root.position) <= GAME_CONFIG.dockDistance) return { type: 'dock', prompt: '[F] DOCK AT THE MERIDIAN ARK · REFUEL & SWITCH VESSELS [1/2/3]' };
   for (const sat of sectorRuntime.satellites) {
-    if (!sat.data.repaired && flight.position.distanceTo(sat.root.position) <= 92) {
-      return { type: 'repair_sat', target: sat, prompt: `[E] REPAIR ${sat.data.name.toUpperCase()} (+SURVEY DATA & GATE KEY)` };
-    }
+    if (!sat.data.repaired && flight.position.distanceTo(sat.root.position) <= 92) return { type: 'repair_sat', target: sat, prompt: `[F] REPAIR ${sat.data.name.toUpperCase()} (+SURVEY DATA & GATE KEY)` };
   }
   for (const gate of sectorRuntime.stargates) {
     if (flight.position.distanceTo(gate.root.position) <= GAME_CONFIG.gateActivateDistance) {
       if (!gate.data.active) {
         const ready = sectorRuntime.satellites.filter((s) => s.data.repaired).length >= gate.data.requiredRelays || campaign.surveyDataTB >= 120;
-        return { type: 'ignite_gate', target: gate, ready, prompt: ready ? `[E] IGNITE ${gate.data.name.toUpperCase()} VORTEX` : 'REPAIR 1 SECTOR RELAY SAT OR COLLECT 120 TB TO IGNITE GATE' };
+        return { type: 'ignite_gate', target: gate, ready, prompt: ready ? `[F] IGNITE ${gate.data.name.toUpperCase()} VORTEX` : 'REPAIR 1 SECTOR RELAY SAT OR COLLECT 120 TB TO IGNITE GATE' };
       }
-      return { type: 'jump_gate', target: gate, prompt: `[E] OR FLY THROUGH VORTEX → JUMP TO SECTOR ${gate.data.targetSector + 1}` };
+      return { type: 'jump_gate', target: gate, prompt: `[F] OR FLY THROUGH VORTEX → JUMP TO SECTOR ${gate.data.targetSector + 1}` };
     }
   }
   for (const mega of sectorRuntime.megastructures) {
-    if (!mega.data.discovered && flight.position.distanceTo(mega.root.position) <= mega.data.radius + 78) {
-      return { type: 'survey_mega', target: mega, prompt: `[E] DECODE ${mega.data.name.toUpperCase()}` };
-    }
+    if (!mega.data.discovered && flight.position.distanceTo(mega.root.position) <= mega.data.radius + 78) return { type: 'survey_mega', target: mega, prompt: `[F] DECODE ${mega.data.name.toUpperCase()}` };
   }
   return null;
 }
 
 function triggerStargateWarp(targetSector) {
-  if (warpState.active) return;
-  Object.assign(warpState, { active: true, timer: 0, targetSector, switchedMidpoint: false });
-  audio.playStargateJump();
+  if (!warpState.active) { Object.assign(warpState, { active: true, timer: 0, targetSector, switchedMidpoint: false }); audio.playStargateJump(); }
 }
 
 function executeContextAction() {
-  if (hud.isStationOpen) { hud.setStationModalOpen(false, campaign); return; }
+  if (hud.isStationOpen) { hud.setStationModalOpen(false, campaign); syncFlightCursor(); return; }
   const ctxAct = findContextAction();
   if (!ctxAct) return;
   if (ctxAct.type === 'dock') {
     campaign.fuel = campaign.shipSpec.maxFuel; campaign.hull = campaign.shipSpec.maxHull;
-    flight.velocity.set(0, 0, 0); hud.setStationModalOpen(true, campaign);
+    flight.velocity.set(0, 0, 0); releasePointerLock(); hud.setStationModalOpen(true, campaign); syncFlightCursor();
   } else if (ctxAct.type === 'repair_sat') {
-    const sat = ctxAct.target; sat.setRepaired(true);
-    campaign.repairedRelayIds.add(sat.data.id);
+    const sat = ctxAct.target; sat.setRepaired(true); campaign.repairedRelayIds.add(sat.data.id);
     campaign.fuel = Math.min(campaign.shipSpec.maxFuel, campaign.fuel + sat.data.fuelReward);
-    const gained = recordExpeditionDiscovery(campaign, sat.data.id, sat.data.name, sat.data.discoveryNote, sat.data.dataValue, true);
-    callouts.spawn(sat.root.position, `+${gained} TB · RELAY ONLINE`, 'gold'); audio.playDiscoveryChime();
+    callouts.spawn(sat.root.position, `+${recordExpeditionDiscovery(campaign, sat.data.id, sat.data.name, sat.data.discoveryNote, sat.data.dataValue, true)} TB · RELAY ONLINE`, 'gold');
+    audio.playDiscoveryChime();
   } else if (ctxAct.type === 'ignite_gate' && ctxAct.ready) {
-    const gate = ctxAct.target; gate.ignite();
-    campaign.unlockedGates.add(gate.data.id);
+    const gate = ctxAct.target; gate.ignite(); campaign.unlockedGates.add(gate.data.id);
     recordExpeditionDiscovery(campaign, gate.data.siteId, gate.data.name, gate.data.discoveryNote, gate.data.dataValue, true);
     callouts.spawn(gate.root.position, 'EVENT HORIZON IGNITED!', 'gold'); audio.playDiscoveryChime();
-  } else if (ctxAct.type === 'jump_gate') {
-    triggerStargateWarp(ctxAct.target.data.targetSector);
-  } else if (ctxAct.type === 'survey_mega') {
+  } else if (ctxAct.type === 'jump_gate') triggerStargateWarp(ctxAct.target.data.targetSector);
+  else if (ctxAct.type === 'survey_mega') {
     const m = ctxAct.target; m.data.discovered = true;
     campaign.fuel = Math.min(campaign.shipSpec.maxFuel, campaign.fuel + (m.data.fuelReward || 20));
-    const gained = recordExpeditionDiscovery(campaign, m.data.id, m.data.name, m.data.discoveryNote, m.data.dataValue, true);
-    callouts.spawn(m.root.position, `+${gained} TB ARCHIVE`, 'gold'); audio.playDiscoveryChime();
+    callouts.spawn(m.root.position, `+${recordExpeditionDiscovery(campaign, m.data.id, m.data.name, m.data.discoveryNote, m.data.dataValue, true)} TB ARCHIVE`, 'gold');
+    audio.playDiscoveryChime();
   }
 }
 
 window.addEventListener('keydown', (ev) => {
   audio.unlockOnGesture(); input.keys.add(ev.code);
-  if (ev.code === 'KeyM') { if (hud.isStationOpen) hud.setStationModalOpen(false, campaign); starChart.toggle(undefined, campaign.currentSector); }
-  else if (ev.code === 'Escape') { if (starChart.isOpen) starChart.toggle(false, campaign.currentSector); if (hud.isStationOpen) hud.setStationModalOpen(false, campaign); }
-  else if (ev.code === 'KeyC') flight.inertialDrift = !flight.inertialDrift;
-  else if (ev.code === 'KeyF') { droneBay.toggleDeploy(undefined, flight.position); audio.playDroneToggle(); }
+  if (ev.code === 'ControlLeft' || ev.code === 'ControlRight') { input.ctrlHeld = true; flight.orbitActive = false; releasePointerLock(); syncFlightCursor(); return; }
+  if (ev.code === 'KeyM') {
+    if (hud.isStationOpen) hud.setStationModalOpen(false, campaign);
+    if (starChart.toggle(undefined, campaign.currentSector)) releasePointerLock();
+    syncFlightCursor();
+  } else if (ev.code === 'Escape') {
+    if (starChart.isOpen) starChart.toggle(false, campaign.currentSector);
+    if (hud.isStationOpen) hud.setStationModalOpen(false, campaign);
+    releasePointerLock(); syncFlightCursor();
+  } else if (ev.code === 'KeyC') flight.inertialDrift = !flight.inertialDrift;
+  else if (ev.code === 'KeyR') { droneBay.toggleDeploy(undefined, flight.position); audio.playDroneToggle(); }
   else if (ev.code === 'Space') {
     ev.preventDefault();
     if (!hud.isStationOpen && !starChart.isOpen && scanner.emitHolographicScanWave(flight.position, campaign.shipSpec)) audio.playScanPulse();
-  } else if (ev.code === 'KeyE') {
-    if (!starChart.isOpen) executeContextAction();
-  } else if (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3') {
-    const nearStation = sectorRuntime?.station && flight.position.distanceTo(sectorRuntime.station.root.position) <= GAME_CONFIG.dockDistance * 1.25;
-    if (hud.isStationOpen || nearStation) {
+  } else if (ev.code === 'KeyF') { if (!starChart.isOpen) executeContextAction(); }
+  else if (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3') {
+    if (hud.isStationOpen || (sectorRuntime?.station && flight.position.distanceTo(sectorRuntime.station.root.position) <= GAME_CONFIG.dockDistance * 1.25)) {
       const id = ev.code === 'Digit1' ? 'swiftwing' : ev.code === 'Digit2' ? 'astraea' : 'heliopause';
       mountPlayableVessel(id); if (hud.isStationOpen) hud.refreshStationCards(campaign);
       callouts.spawn(flight.position, `BOARDED ${PLAYABLE_SHIPS[id].name}`, 'cyan');
@@ -188,21 +186,39 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
-window.addEventListener('keyup', (ev) => input.keys.delete(ev.code));
+window.addEventListener('keyup', (ev) => {
+  input.keys.delete(ev.code);
+  if (ev.code === 'ControlLeft' || ev.code === 'ControlRight') { input.ctrlHeld = input.keys.has('ControlLeft') || input.keys.has('ControlRight'); syncFlightCursor(); }
+});
+window.addEventListener('blur', () => { input.keys.clear(); input.ctrlHeld = false; flight.orbitActive = false; releasePointerLock(); syncFlightCursor(); });
+document.addEventListener('pointerlockchange', syncFlightCursor);
 window.addEventListener('contextmenu', (ev) => ev.preventDefault());
-window.addEventListener('mousedown', (ev) => {
+renderer.domElement.addEventListener('mousedown', (ev) => {
   audio.unlockOnGesture();
-  if (ev.button === 2) { flight.orbitActive = true; input.rightDragLastX = ev.clientX; input.rightDragLastY = ev.clientY; }
+  if (isShotMode || hud.isStationOpen || starChart.isOpen || ev.ctrlKey || input.ctrlHeld) return;
+  if (ev.button === 0 && document.pointerLockElement !== renderer.domElement) { try { renderer.domElement.requestPointerLock?.(); } catch {} syncFlightCursor(); }
+  else if (ev.button === 2) { flight.orbitActive = true; input.lastX = ev.clientX; input.lastY = ev.clientY; }
 });
 window.addEventListener('mouseup', (ev) => { if (ev.button === 2) { flight.orbitActive = false; flight.orbitYaw = 0; } });
 window.addEventListener('mousemove', (ev) => {
-  const normY = (ev.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-  input.mouseSteerY = Math.abs(normY) < 0.16 ? 0 : (normY - Math.sign(normY) * 0.16) * 0.65;
+  if (isShotMode) return;
+  input.ctrlHeld = Boolean(ev.ctrlKey || input.keys.has('ControlLeft') || input.keys.has('ControlRight'));
+  if (input.ctrlHeld || hud.isStationOpen || starChart.isOpen) { releasePointerLock(); syncFlightCursor(); return; }
+  const locked = document.pointerLockElement === renderer.domElement;
+  const dx = locked || typeof ev.movementX === 'number' ? ev.movementX : (input.lastX === null ? 0 : ev.clientX - input.lastX);
+  const dy = locked || typeof ev.movementY === 'number' ? ev.movementY : (input.lastY === null ? 0 : ev.clientY - input.lastY);
+  input.lastX = ev.clientX; input.lastY = ev.clientY;
   if (flight.orbitActive) {
-    flight.orbitYaw -= (ev.clientX - input.rightDragLastX) * 0.007;
-    flight.orbitPitch = THREE.MathUtils.clamp(flight.orbitPitch + (ev.clientY - input.rightDragLastY) * 0.006, -0.45, 0.85);
-    input.rightDragLastX = ev.clientX; input.rightDragLastY = ev.clientY;
+    flight.orbitYaw -= dx * 0.0068;
+    flight.orbitPitch = THREE.MathUtils.clamp(flight.orbitPitch + dy * 0.0058, -0.52, 0.88);
+    return;
   }
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  input.cursorX = (((locked ? input.cursorX + dx : ev.clientX) % w) + w) % w;
+  input.cursorY = (((locked ? input.cursorY + dy : ev.clientY) % h) + h) % h;
+  input.mouseYawVel = THREE.MathUtils.clamp(input.mouseYawVel - dx * 0.0052, -1.25, 1.25);
+  input.mousePitchVel = THREE.MathUtils.clamp(input.mousePitchVel - dy * 0.0046, -1.15, 1.15);
+  syncFlightCursor();
 });
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -254,7 +270,7 @@ function stepSimulation(dt) {
   audio.updateEngineHum(flight.throttle, flight.speed, flight.slingshotMultiplier);
 
   const ctxAct = findContextAction();
-  let nearestText = scanner.isScanning ? `3D PULSE SCAN EXPANDING (${Math.round(scanner.currentRadius)}m)` : 'PRESS [SPACE] FOR 3D PULSE SCAN · [F] DRONES';
+  let nearestText = scanner.isScanning ? `3D PULSE SCAN EXPANDING (${Math.round(scanner.currentRadius)}m)` : 'PRESS [SPACE] FOR 3D PULSE SCAN · [R] DRONES';
   if (flight.slingshotBodyName) nearestText = `GRAVITY SLINGSHOT: ${flight.slingshotBodyName.toUpperCase()}`;
   else if (campaign.waypointTarget && campaign.waypointTarget.sectorIndex === campaign.currentSector) {
     const wpPos = campaign.waypointTarget.position;

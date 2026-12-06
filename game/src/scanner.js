@@ -1,5 +1,4 @@
-// VFX #4: 3D Expanding Spherical Holographic Pulse-Scan Wave + persistent contour rings & HUD waveform target locks.
-
+// VFX #4: 3D Spherical Holographic Pulse-Scan Wave & target locks.
 import * as THREE from 'three';
 import { GAME_CONFIG } from './config.js';
 
@@ -65,13 +64,9 @@ export function createHolographicPulseScanner(worldScene) {
       const fade = Math.max(0, 1.0 - radius / maxRadius);
       fresnelMat.uniforms.uOpacity.value = 0.44 * fade; wireMat.opacity = 0.2 * fade; ringMat.opacity = 0.78 * fade;
 
-      const origin = root.position;
-      const tryPing = (id, pos, hitDist, ringR, label, tag, hex, onNew) => {
-        if (hitDist <= radius && !pingedThisWave.has(id)) {
-          pingedThisWave.add(id); spawnTargetContourRing(id, pos, ringR, label, tag, hex); onNew?.();
-        }
+      const origin = root.position, tryPing = (id, pos, hitDist, ringR, label, tag, hex, onNew) => {
+        if (hitDist <= radius && !pingedThisWave.has(id)) { pingedThisWave.add(id); spawnTargetContourRing(id, pos, ringR, label, tag, hex); onNew?.(); }
       };
-
       for (const p of sectorRuntime.planets) {
         tryPing(p.data.id, p.root.position, Math.max(0, origin.distanceTo(p.root.position) - p.data.radius), p.data.radius * 1.24, p.data.name, 'SLINGSHOT WELL', 0x5ef8ff, () => {
           if (!p.data.discovered) {
@@ -82,9 +77,7 @@ export function createHolographicPulseScanner(worldScene) {
           }
         });
       }
-      for (const sat of sectorRuntime.satellites) {
-        tryPing(sat.data.id, sat.root.position, origin.distanceTo(sat.root.position), 19, sat.data.name, sat.data.repaired ? 'ONLINE' : 'REPAIR [E/F]', sat.data.repaired ? 0x48ffc8 : 0xffb84d);
-      }
+      for (const sat of sectorRuntime.satellites) tryPing(sat.data.id, sat.root.position, origin.distanceTo(sat.root.position), 19, sat.data.name, sat.data.repaired ? 'ONLINE' : 'REPAIR [F/R]', sat.data.repaired ? 0x48ffc8 : 0xffb84d);
       for (const mega of sectorRuntime.megastructures) {
         tryPing(mega.data.id, mega.root.position, Math.max(0, origin.distanceTo(mega.root.position) - (mega.data.radius || 20)), (mega.data.radius || 24) * 1.12, mega.data.name, 'PRECURSOR SITE', 0xffd35c, () => {
           if (!mega.data.discovered) {
@@ -95,17 +88,10 @@ export function createHolographicPulseScanner(worldScene) {
           }
         });
       }
-      for (const gate of sectorRuntime.stargates) {
-        tryPing(gate.data.id, gate.root.position, origin.distanceTo(gate.root.position), 52, gate.data.name.split('→')[0].trim(), gate.data.active ? 'VORTEX ACTIVE' : 'DORMANT CONDUIT', 0x78f6ff);
-      }
-      for (const res of sectorRuntime.resourceNodes) {
-        if (res.data.remaining > 0.08) tryPing(res.data.id, res.root.position, origin.distanceTo(res.root.position), 22, res.data.name, `+${res.data.fuelYield} FUEL`, 0x4ef8ff);
-      }
+      for (const gate of sectorRuntime.stargates) tryPing(gate.data.id, gate.root.position, origin.distanceTo(gate.root.position), 52, gate.data.name.split('→')[0].trim(), gate.data.active ? 'VORTEX ACTIVE' : 'DORMANT CONDUIT', 0x78f6ff);
+      for (const res of sectorRuntime.resourceNodes) if (res.data.remaining > 0.08) tryPing(res.data.id, res.root.position, origin.distanceTo(res.root.position), 22, res.data.name, `+${res.data.fuelYield} FUEL`, 0x4ef8ff);
       if (radius >= maxRadius) { active = false; root.visible = false; }
     },
-    clearSectorHighlights() {
-      active = false; root.visible = false;
-      while (contourLocks.length) highlightContainer.remove(contourLocks.pop().group);
-    },
+    clearSectorHighlights() { active = false; root.visible = false; while (contourLocks.length) highlightContainer.remove(contourLocks.pop().group); },
   };
 }

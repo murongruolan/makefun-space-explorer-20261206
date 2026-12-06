@@ -7,12 +7,9 @@ import { TOTAL_DISCOVERY_SITES } from './discoveries.js';
 export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayEl, seed = 20261206) {
   let open = false, inspectedSector = 0, clickTargets = [], latestCampaign = null;
   const ctx = canvasEl ? canvasEl.getContext('2d') : null;
-
   canvasEl?.addEventListener('click', (ev) => {
     if (!open || !latestCampaign) return;
-    const rect = canvasEl.getBoundingClientRect();
-    const mx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * canvasEl.width;
-    const my = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * canvasEl.height;
+    const rect = canvasEl.getBoundingClientRect(), mx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * canvasEl.width, my = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * canvasEl.height;
     for (const item of clickTargets) {
       if (Math.hypot(mx - item.x, my - item.y) <= item.r) {
         if (item.kind === 'sector_tab') inspectedSector = item.sectorIndex;
@@ -21,15 +18,13 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       }
     }
   });
-
   return {
     get isOpen() { return open; },
     setInspectedSector(idx) { inspectedSector = idx; },
     toggle(forceState, currentSector = 0) {
       open = typeof forceState === 'boolean' ? forceState : !open;
       if (open) inspectedSector = currentSector;
-      modalEl?.classList.toggle('hidden', !open);
-      hudOverlayEl?.classList.toggle('hidden', open);
+      modalEl?.classList.toggle('hidden', !open); hudOverlayEl?.classList.toggle('hidden', open);
       return open;
     },
     renderTacticalStarChart(campaign, flight, sectorRuntime) {
@@ -40,12 +35,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       ctx.strokeStyle = 'rgba(72, 194, 246, 0.11)'; ctx.lineWidth = 1;
       for (let x = 48; x < w; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
       for (let y = 48; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-
-      const drawLabel = (str, x, y, col = '#ffffff', size = 12, bold = true) => {
-        ctx.fillStyle = col;
-        ctx.font = `${bold ? 'bold ' : ''}${size}px "Segoe UI", sans-serif`;
-        ctx.fillText(str, x, y);
-      };
+      const drawLabel = (str, x, y, col = '#ffffff', size = 12, bold = true) => { ctx.fillStyle = col; ctx.font = `${bold ? 'bold ' : ''}${size}px "Segoe UI", sans-serif`; ctx.fillText(str, x, y); };
 
       const tabCenters = [195, 455, 715], tabY = 58;
       ctx.strokeStyle = 'rgba(88, 238, 255, 0.75)'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]);

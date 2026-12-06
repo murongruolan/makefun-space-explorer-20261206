@@ -53,14 +53,17 @@ export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, d
 
 export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt) {
   const shipSpec = campaign.shipSpec, upgrades = campaign.upgrades;
-  const yawCmd = (input.keys.has('KeyA') || input.keys.has('ArrowLeft') ? 1 : 0) - (input.keys.has('KeyD') || input.keys.has('ArrowRight') ? 1 : 0);
-  const keyPitch = (input.keys.has('ArrowUp') || input.keys.has('KeyQ') ? 1 : 0) - (input.keys.has('ArrowDown') ? 1 : 0);
-  const pitchCmd = THREE.MathUtils.clamp(keyPitch + (!flight.orbitActive ? -input.mouseSteerY * 0.75 : 0), -1, 1);
+  input.mouseYawVel = THREE.MathUtils.lerp(input.mouseYawVel || 0, 0, Math.min(1, dt * 9.5));
+  input.mousePitchVel = THREE.MathUtils.lerp(input.mousePitchVel || 0, 0, Math.min(1, dt * 9.5));
+  const keyYaw = (input.keys.has('KeyA') || input.keys.has('ArrowLeft') ? 1 : 0) - (input.keys.has('KeyD') || input.keys.has('ArrowRight') ? 1 : 0);
+  const keyPitch = (input.keys.has('KeyQ') || input.keys.has('ArrowUp') ? 1 : 0) - (input.keys.has('KeyE') || input.keys.has('ArrowDown') ? 1 : 0);
+  const yawCmd = THREE.MathUtils.clamp(keyYaw + (!flight.orbitActive && !input.ctrlHeld ? input.mouseYawVel : 0), -1.25, 1.25);
+  const pitchCmd = THREE.MathUtils.clamp(keyPitch + (!flight.orbitActive && !input.ctrlHeld ? input.mousePitchVel : 0), -1.15, 1.15);
 
   flight.yawInput = yawCmd; flight.pitchInput = pitchCmd;
   flight.yaw += yawCmd * shipSpec.turnRate * dt;
   flight.pitch = THREE.MathUtils.clamp(flight.pitch + pitchCmd * 1.35 * dt, -0.58, 0.58);
-  if (Math.abs(pitchCmd) < 0.05) flight.pitch = THREE.MathUtils.lerp(flight.pitch, 0, Math.min(1, dt * 1.8));
+  if (Math.abs(keyPitch) < 0.05 && Math.abs(input.mousePitchVel) < 0.03) flight.pitch = THREE.MathUtils.lerp(flight.pitch, 0, Math.min(1, dt * 1.6));
   flight.visualRoll = THREE.MathUtils.lerp(flight.visualRoll, yawCmd * 0.46, Math.min(1, dt * 6.5));
 
   const cosP = Math.cos(flight.pitch);
@@ -133,23 +136,14 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
 export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpProgress, dt) {
   shipAssembly.root.position.copy(flight.position);
   shipAssembly.root.rotation.set(flight.pitch, flight.yaw, flight.visualRoll, 'YXZ');
-
   const L = shipAssembly.spec.length, sr = Math.min(1.5, flight.speed / 130);
-  const camDist = L * (2.55 + sr * 0.55), camHeight = L * (0.86 + sr * 0.12);
-  const totalYaw = flight.yaw + flight.orbitYaw;
-  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.18;
-  const hd = camDist * Math.cos(totalPitch);
-
+  const camDist = L * (2.55 + sr * 0.55), camHeight = L * (0.86 + sr * 0.12), totalYaw = flight.yaw + flight.orbitYaw;
+  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.18, hd = camDist * Math.cos(totalPitch);
   tmpVecA.set(flight.position.x + Math.sin(totalYaw) * hd, flight.position.y + camHeight + Math.sin(totalPitch) * camDist * 0.45, flight.position.z + Math.cos(totalYaw) * hd);
   camera.position.lerp(tmpVecA, Math.min(1, dt * 8.5));
-
   const la = flight.orbitActive ? 0 : L * 1.45, cosP = Math.cos(flight.pitch);
   tmpVecB.set(flight.position.x - Math.sin(flight.yaw) * cosP * la, flight.position.y + L * 0.14 + Math.sin(flight.pitch) * la, flight.position.z - Math.cos(flight.yaw) * cosP * la);
   camera.lookAt(tmpVecB);
-
   const targetFov = warpProgress > 0 ? 60 + Math.sin(warpProgress * Math.PI) * 34 : 58 + sr * 7.5;
-  if (Math.abs(camera.fov - targetFov) > 0.05) {
-    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8));
-    camera.updateProjectionMatrix();
-  }
+  if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
 }

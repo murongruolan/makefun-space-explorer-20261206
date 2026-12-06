@@ -8,26 +8,20 @@ export const GAME_CONFIG = {
 
 export const PLAYABLE_SHIPS = {
   swiftwing: {
-    id: 'swiftwing', name: 'ESV SWIFTWING', role: 'INTERCEPTOR SCOUT', keyHint: '1', unlockCostTB: 0,
-    length: 14.0, proportions: { w: 1.0, h: 0.36, l: 1.0 }, maxSpeed: 158, thrust: 116, turnRate: 2.35,
-    maxFuel: 110, fuelBurnRate: 1.25, slingshotBonus: 1.5, scanRadiusMult: 1.0, dataYieldMult: 1.0,
-    maxDrones: 2, maxHull: 100, thermalShieldMult: 1.0,
+    id: 'swiftwing', name: 'ESV SWIFTWING', role: 'INTERCEPTOR SCOUT', keyHint: '1', unlockCostTB: 0, length: 14.0, proportions: { w: 1.0, h: 0.36, l: 1.0 },
+    maxSpeed: 158, thrust: 116, turnRate: 2.35, maxFuel: 110, fuelBurnRate: 1.25, slingshotBonus: 1.5, scanRadiusMult: 1.0, dataYieldMult: 1.0, maxDrones: 2, maxHull: 100, thermalShieldMult: 1.0,
     palette: { primary: '#d8e4f0', secondary: '#2b3d54', trim: '#29e3ff', emissive: '#42f5ff', plumeIdle: 0x26d8ff, plumeFull: 0x62fbff, plumeBoost: 0xc266ff },
     perkText: 'Forward-swept quad-ion scout: +50% Gravity-Slingshot delta-V, highest agility & -25% fuel burn.',
   },
   astraea: {
-    id: 'astraea', name: 'ESV ASTRAEA', role: 'RING-SURVEYOR', keyHint: '2', unlockCostTB: 0,
-    length: 15.0, proportions: { w: 0.8, h: 0.75, l: 1.0 }, maxSpeed: 134, thrust: 96, turnRate: 1.92,
-    maxFuel: 135, fuelBurnRate: 1.5, slingshotBonus: 1.18, scanRadiusMult: 1.65, dataYieldMult: 1.3,
-    maxDrones: 2, maxHull: 120, thermalShieldMult: 1.15,
+    id: 'astraea', name: 'ESV ASTRAEA', role: 'RING-SURVEYOR', keyHint: '2', unlockCostTB: 0, length: 15.0, proportions: { w: 0.8, h: 0.75, l: 1.0 },
+    maxSpeed: 134, thrust: 96, turnRate: 1.92, maxFuel: 135, fuelBurnRate: 1.5, slingshotBonus: 1.18, scanRadiusMult: 1.65, dataYieldMult: 1.3, maxDrones: 2, maxHull: 120, thermalShieldMult: 1.15,
     palette: { primary: '#eef3f9', secondary: '#1d3152', trim: '#f3be52', emissive: '#4ff2ff', plumeIdle: 0x22beff, plumeFull: 0x52f2ff, plumeBoost: 0x9e72ff },
     perkText: 'Cantilevered sensor-halo flagship: +65% 3D Pulse-Scan radius & +30% Precursor Survey Data.',
   },
   heliopause: {
-    id: 'heliopause', name: 'ESV HELIOPAUSE', role: 'DRONE CARRIER', keyHint: '3', unlockCostTB: 0,
-    length: 17.5, proportions: { w: 0.42, h: 0.58, l: 1.0 }, maxSpeed: 116, thrust: 86, turnRate: 1.52,
-    maxFuel: 185, fuelBurnRate: 1.72, slingshotBonus: 1.1, scanRadiusMult: 1.2, dataYieldMult: 1.15,
-    maxDrones: 4, maxHull: 175, thermalShieldMult: 1.85,
+    id: 'heliopause', name: 'ESV HELIOPAUSE', role: 'DRONE CARRIER', keyHint: '3', unlockCostTB: 0, length: 17.5, proportions: { w: 0.42, h: 0.58, l: 1.0 },
+    maxSpeed: 116, thrust: 86, turnRate: 1.52, maxFuel: 185, fuelBurnRate: 1.72, slingshotBonus: 1.1, scanRadiusMult: 1.2, dataYieldMult: 1.15, maxDrones: 4, maxHull: 175, thermalShieldMult: 1.85,
     palette: { primary: '#4a5668', secondary: '#232b38', trim: '#ff9d3b', emissive: '#45f0ff', plumeIdle: 0x33bbff, plumeFull: 0x6af7ff, plumeBoost: 0xff8c42 },
     perkText: 'Heavy 6-nozzle expedition cruiser: deploys 4 Autonomous Drones & +85% Singularity thermal shielding.',
   },
