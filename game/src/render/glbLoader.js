@@ -1,5 +1,21 @@
-// Lightweight zero-dependency binary glTF 2.0 (.glb) parser supporting hierarchy, PBR materials & embedded textures.
+// Zero-dependency binary glTF 2.0 (.glb) parser: ORM/AO, normalMap, KHR_materials_emissive_strength & Fresnel rim.
 import * as THREE from 'three';
+
+export const sharedShipRimUniform = { value: new THREE.Color(0x4698c4) };
+
+export function injectNebulaFresnelRim(mat, tag) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = sharedShipRimUniform;
+    shader.fragmentShader = `uniform vec3 uRimColor;\n` + shader.fragmentShader.replace(
+      '#include <tonemapping_fragment>',
+      `float fresRim = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.8);
+       gl_FragColor.rgb += uRimColor * fresRim * 0.58;
+       #include <tonemapping_fragment>`
+    );
+  };
+  mat.customProgramCacheKey = () => `ship_fresnel_${tag}`;
+  return mat;
+}
 
 const COMP_ARRAYS = {
   5120: Int8Array, 5121: Uint8Array, 5122: Int16Array,
@@ -33,10 +49,14 @@ function readAccessorArray(gltf, binBuffer, accessorIndex) {
   return { array: out, comps };
 }
 
-async function decodeEmbeddedTexture(gltf, binBuffer, texInfo, isSRGB = false) {
+async function decodeEmbeddedTexture(gltf, binBuffer, texInfo, isSRGB, imgCache) {
   if (!texInfo || !gltf.textures) return null;
   const texDef = gltf.textures[texInfo.index];
-  const imgDef = texDef && gltf.images ? gltf.images[texDef.source] : null;
+  if (!texDef || texDef.source === undefined) return null;
+  const cacheKey = `${texDef.source}_${isSRGB ? 1 : 0}`;
+  if (imgCache.has(cacheKey)) return imgCache.get(cacheKey);
+
+  const imgDef = gltf.images ? gltf.images[texDef.source] : null;
   if (!imgDef || imgDef.bufferView === undefined) return null;
   const bv = gltf.bufferViews[imgDef.bufferView];
   const slice = new Uint8Array(binBuffer, bv.byteOffset || 0, bv.byteLength);
@@ -44,8 +64,11 @@ async function decodeEmbeddedTexture(gltf, binBuffer, texInfo, isSRGB = false) {
   const bitmap = await createImageBitmap(blob);
   const tex = new THREE.Texture(bitmap);
   tex.flipY = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
+  imgCache.set(cacheKey, tex);
   return tex;
 }
 
@@ -69,30 +92,53 @@ export async function parseBinaryGlbBuffer(arrayBuffer) {
   }
   if (!jsonChunk) throw new Error('Missing GLB JSON chunk');
 
+  const imgCache = new Map();
   const materials = [];
-  for (const mDef of jsonChunk.materials || []) {
+  for (let mi = 0; mi < (jsonChunk.materials || []).length; mi++) {
+    const mDef = jsonChunk.materials[mi];
     const pbr = mDef.pbrMetallicRoughness || {};
-    const bc = pbr.baseColorFactor || [0.75, 0.78, 0.82, 1];
-    const ef = mDef.emissiveFactor || [0, 0, 0];
-    const [map, mrMap, emiMap] = await Promise.all([
-      decodeEmbeddedTexture(jsonChunk, binBuffer, pbr.baseColorTexture, true),
-      decodeEmbeddedTexture(jsonChunk, binBuffer, pbr.metallicRoughnessTexture, false),
-      decodeEmbeddedTexture(jsonChunk, binBuffer, mDef.emissiveTexture, true),
+    const bc = pbr.baseColorFactor || [1, 1, 1, 1];
+    const [map, mrMap, normMap, occMap, emiMap] = await Promise.all([
+      decodeEmbeddedTexture(jsonChunk, binBuffer, pbr.baseColorTexture, true, imgCache),
+      decodeEmbeddedTexture(jsonChunk, binBuffer, pbr.metallicRoughnessTexture, false, imgCache),
+      decodeEmbeddedTexture(jsonChunk, binBuffer, mDef.normalTexture, false, imgCache),
+      decodeEmbeddedTexture(jsonChunk, binBuffer, mDef.occlusionTexture, false, imgCache),
+      decodeEmbeddedTexture(jsonChunk, binBuffer, mDef.emissiveTexture, true, imgCache),
     ]);
-    materials.push(new THREE.MeshStandardMaterial({
-      name: mDef.name || '',
+
+    const ef = mDef.emissiveFactor || (emiMap ? [1, 1, 1] : [0, 0, 0]);
+    const emiStrength = mDef.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1.0;
+    const normScale = mDef.normalTexture?.scale ?? 1.0;
+    const aoTex = occMap || (mDef.occlusionTexture ? mrMap : null);
+
+    const mat = new THREE.MeshStandardMaterial({
+      name: mDef.name || `glb_mat_${mi}`,
       color: new THREE.Color(bc[0], bc[1], bc[2]),
       opacity: bc[3] ?? 1,
       transparent: mDef.alphaMode === 'BLEND',
-      metalness: pbr.metallicFactor ?? 0.75,
-      roughness: pbr.roughnessFactor ?? 0.36,
-      map, metalnessMap: mrMap, roughnessMap: mrMap,
+      metalness: pbr.metallicFactor ?? (mrMap ? 1.0 : 0.75),
+      roughness: pbr.roughnessFactor ?? (mrMap ? 1.0 : 0.38),
+      map,
+      metalnessMap: mrMap,
+      roughnessMap: mrMap,
+      normalMap: normMap,
+      normalScale: new THREE.Vector2(normScale, normScale),
+      aoMap: aoTex,
+      aoMapIntensity: mDef.occlusionTexture?.strength ?? 0.85,
       emissive: new THREE.Color(ef[0], ef[1], ef[2]),
       emissiveMap: emiMap,
+      emissiveIntensity: emiStrength,
       side: mDef.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
-    }));
+    });
+
+    const isPureCore = /engine_core|thruster_core|glow_core/i.test(mDef.name || '');
+    if (!isPureCore) injectNebulaFresnelRim(mat, `glb_${mDef.name || mi}`);
+    materials.push(mat);
   }
-  const fallbackMat = new THREE.MeshStandardMaterial({ color: 0x6b7480, metalness: 0.75, roughness: 0.36 });
+  const fallbackMat = injectNebulaFresnelRim(
+    new THREE.MeshStandardMaterial({ color: 0x6b7480, metalness: 0.75, roughness: 0.36 }),
+    'glb_fallback'
+  );
 
   function buildMeshNode(meshIdx) {
     const mDef = jsonChunk.meshes[meshIdx];
@@ -110,7 +156,9 @@ export async function parseBinaryGlbBuffer(arrayBuffer) {
       }
       if (attrs.TEXCOORD_0 !== undefined) {
         const uv = readAccessorArray(jsonChunk, binBuffer, attrs.TEXCOORD_0);
-        geo.setAttribute('uv', new THREE.BufferAttribute(uv.array, uv.comps));
+        const uvAttr = new THREE.BufferAttribute(uv.array, uv.comps);
+        geo.setAttribute('uv', uvAttr);
+        geo.setAttribute('uv1', uvAttr);
       }
       if (prim.indices !== undefined) {
         const idx = readAccessorArray(jsonChunk, binBuffer, prim.indices);

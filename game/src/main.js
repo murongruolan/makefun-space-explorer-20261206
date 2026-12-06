@@ -316,6 +316,9 @@ if (isShotMode) {
     window.__SHOT_READY = true;
   });
 } else {
+  modelsReady.then(() => {
+    if (MODEL_REGISTRY[`ship_${campaign.shipId}`]?.source === 'glb') mountPlayableVessel(campaign.shipId);
+  });
   const animate = (now) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)); lastNow = now;
     stepSimulation(dt); postfx.render(skyLayer, scene, camera, elapsed, cockpitRig); requestAnimationFrame(animate);

@@ -34,19 +34,50 @@ export function attachStandardVesselSockets(rootGroup, engineSockets, navLeftPos
   return { navL, navR, nose };
 }
 
-export function extractVesselSocketsFromHierarchy(rootGroup, fallbackLength = 7.2) {
-  const engineSockets = [];
-  let idx = 0;
-  while (idx < 12) {
-    const eng = rootGroup.getObjectByName(`ENGINE_${idx}`);
+// Converts ENGINE_0..11, NAV_LIGHT_L, NAV_LIGHT_R & NOSE through scaled world/local matrices into vesselRoot coordinates.
+export function extractVesselSocketsFromHierarchy(glbClone, specLength = 7.4, vesselRoot = null) {
+  const refRoot = vesselRoot || glbClone.parent || glbClone;
+  glbClone.updateMatrixWorld(true);
+  refRoot.updateMatrixWorld(true);
+
+  const tmpWorld = new THREE.Vector3();
+  const toVesselLocal = (node) => refRoot.worldToLocal(node.getWorldPosition(tmpWorld.set(0, 0, 0))).clone();
+
+  const rawPts = [];
+  for (let idx = 0; idx < 12; idx++) {
+    const eng = glbClone.getObjectByName(`ENGINE_${idx}`);
     if (!eng) break;
-    engineSockets.push({ position: eng.position.clone(), radius: fallbackLength * 0.045 });
-    idx++;
+    rawPts.push(toVesselLocal(eng));
   }
-  const nose = rootGroup.getObjectByName('NOSE');
+
+  let baseRadius = rawPts.length <= 2 ? specLength * 0.029 : rawPts.length <= 4 ? specLength * 0.022 : specLength * 0.0185;
+  if (rawPts.length >= 2) {
+    let minPairDist = Infinity;
+    for (let i = 0; i < rawPts.length; i++) {
+      for (let j = i + 1; j < rawPts.length; j++) {
+        minPairDist = Math.min(minPairDist, rawPts[i].distanceTo(rawPts[j]));
+      }
+    }
+    if (Number.isFinite(minPairDist) && minPairDist > 0.001) {
+      baseRadius = Math.min(baseRadius, minPairDist * 0.36);
+    }
+  }
+  const engineSockets = rawPts.map((position) => ({ position, radius: baseRadius }));
+
+  const navLNode = glbClone.getObjectByName('NAV_LIGHT_L');
+  const navRNode = glbClone.getObjectByName('NAV_LIGHT_R');
+  const noseNode = glbClone.getObjectByName('NOSE');
+
+  const navL = navLNode ? toVesselLocal(navLNode).toArray() : [-0.18 * specLength, 0, 0.08 * specLength];
+  const navR = navRNode ? toVesselLocal(navRNode).toArray() : [0.18 * specLength, 0, 0.08 * specLength];
+  const noseVec = noseNode ? toVesselLocal(noseNode) : new THREE.Vector3(0, 0.075 * specLength, -0.28 * specLength);
+  if (Math.abs(noseVec.y) < 0.015 * specLength) noseVec.y += 0.03 * specLength;
+
   return {
     engineSockets,
-    noseOffset: nose ? nose.position.toArray() : [0, fallbackLength * 0.08, -fallbackLength * 0.28],
+    navL,
+    navR,
+    noseOffset: noseVec.toArray(),
   };
 }
 
@@ -55,7 +86,7 @@ export function getRegisteredGlbClone(registryKey) {
   return tpl ? tpl.clone(true) : null;
 }
 
-// Preloads ONLY entries explicitly switched to source === 'glb'; zero network fetches in default 'procedural' mode!
+// Preloads ONLY entries explicitly switched to source === 'glb'; scales strictly along Z hull length!
 export const modelsReady = (async () => {
   const tasks = [];
   for (const [key, cfg] of Object.entries(MODEL_REGISTRY)) {
@@ -63,10 +94,14 @@ export const modelsReady = (async () => {
     tasks.push(
       loadLocalBinaryGlb(cfg.glbUrl)
         .then((sceneGroup) => {
+          sceneGroup.updateMatrixWorld(true);
           const box = new THREE.Box3().setFromObject(sceneGroup);
           const sz = box.getSize(new THREE.Vector3());
-          const maxDim = Math.max(sz.x, sz.y, sz.z, 0.001);
-          if (cfg.targetLength) sceneGroup.scale.setScalar(cfg.targetLength / maxDim);
+          const hullZLength = key.startsWith('ship_') ? Math.max(sz.z, 0.001) : Math.max(sz.x, sz.y, sz.z, 0.001);
+          if (cfg.targetLength) {
+            sceneGroup.scale.setScalar(cfg.targetLength / hullZLength);
+            sceneGroup.updateMatrixWorld(true);
+          }
           loadedTemplates.set(key, sceneGroup);
         })
         .catch(() => {

@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { PLAYABLE_SHIPS } from './config.js';
 import { createSeededRng, fbmNoise2D } from './rng.js';
 import { MODEL_REGISTRY, attachStandardVesselSockets, extractVesselSocketsFromHierarchy, getRegisteredGlbClone } from './modelRegistry.js';
+import { injectNebulaFresnelRim, sharedShipRimUniform } from './render/glbLoader.js';
 
 const pbrCache = new Map();
 let glowSpriteTex = null;
-export const sharedShipRimUniform = { value: new THREE.Color(0x4698c4) };
+export { sharedShipRimUniform, injectNebulaFresnelRim };
 
 export function setShipNebulaRimColor(hexOrColor) {
   sharedShipRimUniform.value.set(hexOrColor);
@@ -30,20 +31,6 @@ export function createRadialGlowSprite(colorHex = 0x5ef8ff, scaleX = 14, scaleY 
   }));
   s.scale.set(scaleX, scaleY, 1);
   return s;
-}
-
-function injectNebulaFresnelRim(mat, tag) {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimColor = sharedShipRimUniform;
-    shader.fragmentShader = `uniform vec3 uRimColor;\n` + shader.fragmentShader.replace(
-      '#include <tonemapping_fragment>',
-      `float fresRim = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.8);
-       gl_FragColor.rgb += uRimColor * fresRim * 0.58;
-       #include <tonemapping_fragment>`
-    );
-  };
-  mat.customProgramCacheKey = () => `ship_fresnel_${tag}`;
-  return mat;
 }
 
 export function bakeHardSurfacePbrSuite(shipKey, palette, hullCode = 'ESV-02') {
@@ -388,12 +375,23 @@ export function createPlayableShipAssembly(shipId = 'astraea') {
   const regKey = `ship_${spec.id}`;
   const glbClone = MODEL_REGISTRY[regKey]?.source === 'glb' ? getRegisteredGlbClone(regKey) : null;
   if (glbClone) {
+    const L = spec.length;
     const root = new THREE.Group();
     root.name = `vessel_${spec.id}`;
     root.add(glbClone);
-    const extracted = extractVesselSocketsFromHierarchy(glbClone, spec.length);
-    const engineSockets = extracted.engineSockets.length ? extracted.engineSockets : [{ position: new THREE.Vector3(0, 0, spec.length * 0.48), radius: spec.length * 0.025 }];
-    return { hullGroup: glbClone, spinParts: [], engineSockets, rcsSockets: [], nosePos: extracted.noseOffset, root, spec };
+    const extracted = extractVesselSocketsFromHierarchy(glbClone, L, root);
+    const engineSockets = extracted.engineSockets.length
+      ? extracted.engineSockets
+      : [{ position: new THREE.Vector3(0, 0, L * 0.48), radius: L * 0.025 }];
+    const { navL, navR, noseOffset } = extracted;
+    addNavLights(root, navL, navR);
+    const rcsSockets = [
+      { pos: [navL[0], navL[1], -0.22 * L], dir: [-1, 0, -0.25], side: -1 },
+      { pos: [navL[0], navL[1], 0.26 * L], dir: [-1, 0, 0.25], side: -1 },
+      { pos: [navR[0], navR[1], -0.22 * L], dir: [1, 0, -0.25], side: 1 },
+      { pos: [navR[0], navR[1], 0.26 * L], dir: [1, 0, 0.25], side: 1 },
+    ];
+    return { hullGroup: glbClone, spinParts: [], engineSockets, rcsSockets, navL, navR, nosePos: noseOffset, root, spec };
   }
 
   const suite = bakeHardSurfacePbrSuite(spec.id, spec.palette, spec.hullCode);
