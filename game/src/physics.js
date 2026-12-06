@@ -211,15 +211,15 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
   const odFov = 15.0 * flight.overdriveVisual;
 
   if (flight.cockpitMode) {
-    shipAssembly.root.visible = false;
+    shipAssembly.root.visible = true;
     shipAssembly.root.updateMatrixWorld(true);
-    const nose = shipAssembly.nosePos || [0, L * 0.08, -L * 0.26];
-    tmpVecA.set(nose[0], nose[1], nose[2]).applyQuaternion(shipAssembly.root.quaternion).add(flight.position);
+    const bridgeOff = shipAssembly.cockpitCamPos || shipAssembly.nosePos || [0, L * 0.12, -L * 0.10];
+    tmpVecA.set(bridgeOff[0], bridgeOff[1], bridgeOff[2]).applyQuaternion(shipAssembly.root.quaternion).add(flight.position);
     camera.position.copy(tmpVecA);
-    const lookPitch = flight.pitch + (flight.orbitActive ? -flight.orbitPitch * 0.65 : 0);
+    const lookPitch = flight.pitch + (flight.orbitActive ? -flight.orbitPitch * 0.65 : -0.035);
     const lookYaw = flight.yaw + (flight.orbitActive ? flight.orbitYaw : 0);
     camera.rotation.set(lookPitch, lookYaw, -flight.visualRoll * 0.45, 'YXZ');
-    const cFov = warpProgress > 0 ? 58 + Math.sin(warpProgress * Math.PI) * 30 : 56 + sr * 4.0 + odFov;
+    const cFov = warpProgress > 0 ? 58 + Math.sin(warpProgress * Math.PI) * 30 : 58 + sr * 4.0 + odFov;
     if (Math.abs(camera.fov - cFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, cFov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
     return;
   }

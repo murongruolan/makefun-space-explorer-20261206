@@ -19,28 +19,92 @@ const NOISE_GLSL = `
 
 let ringGapTexCache = new Map();
 
+function hash1D(x) {
+  const s = Math.sin(x * 127.1 + 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function noise1D(x) {
+  const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+  return hash1D(i) * (1 - u) + hash1D(i + 1) * u;
+}
+function fbm1D(x, oct = 5) {
+  let v = 0, a = 0.52, freq = 1.0;
+  for (let i = 0; i < oct; i++) { v += a * noise1D(x * freq); freq *= 2.13; a *= 0.5; }
+  return v;
+}
+
 function getMultiGapRingTexture(tintA, tintB, key) {
   if (ringGapTexCache.has(key)) return ringGapTexCache.get(key);
-  const w = 1024, c = document.createElement('canvas'); c.width = w; c.height = 4;
-  const g = c.getContext('2d'), cA = new THREE.Color(tintA), cB = new THREE.Color(tintB);
+  const w = 2048, c = document.createElement('canvas'); c.width = w; c.height = 4;
+  const g = c.getContext('2d'), cInner = new THREE.Color(tintA), cOuter = new THREE.Color(tintB);
+  const cWarmDust = new THREE.Color(tintB).lerp(new THREE.Color('#e6d2b5'), 0.48);
+  const seedOff = (key.charCodeAt(0) || 7) * 19.3;
+
+  // 68 deterministic non-uniform ice/dust ringlets of varying center, width & optical depth (zero uniform sine coil!)
+  const ringlets = [];
+  for (let i = 0; i < 68; i++) {
+    const u = hash1D(i * 3.71 + seedOff);
+    const width = 0.0014 + Math.pow(hash1D(i * 7.13 + seedOff), 2.2) * 0.0115;
+    const weight = 0.05 + hash1D(i * 11.3 + seedOff) * 0.24;
+    ringlets.push({ center: 0.03 + u * 0.91, invW: 1.0 / width, weight });
+  }
+
   for (let x = 0; x < w; x++) {
     const t = x / w;
-    const fine = 0.5 + 0.5 * Math.sin(t * 210.0 + Math.sin(t * 37.0) * 2.2);
-    const med = 0.5 + 0.5 * Math.cos(t * 58.0);
-    const cassini = (t > 0.54 && t < 0.605) ? 0.04 : (t > 0.79 && t < 0.815 ? 0.08 : (t > 0.26 && t < 0.28 ? 0.16 : 1.0));
-    const edge = Math.sin(Math.min(1, t / 0.08) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - t) / 0.09) * Math.PI * 0.5);
-    const a = Math.max(0, Math.min(0.88, (0.2 + 0.52 * fine * med + 0.18 * med) * cassini * edge));
-    const m = 0.3 + 0.7 * med;
-    const r = Math.round((cA.r + (cB.r - cA.r) * m) * 255);
-    const gr = Math.round((cA.g + (cB.g - cA.g) * m) * 255);
-    const b = Math.round((cA.b + (cB.b - cA.b) * m) * 255);
-    g.fillStyle = `rgba(${r},${gr},${b},${a.toFixed(3)})`;
+    // Multi-scale 1D FBM + fine micro-striation
+    const macro = fbm1D(t * 14.0 + seedOff, 4);
+    const meso = fbm1D(t * 68.0 + seedOff * 1.7, 4);
+    const micro = fbm1D(t * 265.0 + seedOff * 2.3, 3);
+    let filamentSum = 0;
+    for (let k = 0; k < ringlets.length; k++) {
+      const d = (t - ringlets[k].center) * ringlets[k].invW;
+      if (Math.abs(d) < 2.6) filamentSum += Math.exp(-d * d) * ringlets[k].weight;
+    }
+
+    // Regional Saturnian optical depth envelope: C-ring (gossamer) -> B-ring (dense) -> Cassini -> A-ring -> Encke -> F-ring
+    let zone = 0.0;
+    if (t < 0.205) {
+      zone = 0.05 + 0.14 * smoothstepJS(0.01, 0.19, t) * (0.4 + 0.6 * meso);
+    } else if (t < 0.528) {
+      zone = 0.20 + 0.30 * macro + 0.16 * filamentSum;
+      if (t > 0.312 && t < 0.321) zone *= 0.12; // Maxwell-type narrow division
+      if (t > 0.438 && t < 0.445) zone *= 0.18;
+    } else if (t < 0.606) {
+      // Wide dark Cassini Division with faint hairline Huygens ringlet
+      const huygens = Math.exp(-Math.pow((t - 0.562) / 0.0028, 2.0)) * 0.16;
+      zone = 0.008 + huygens;
+    } else if (t < 0.932) {
+      zone = 0.13 + 0.21 * meso + 0.11 * filamentSum;
+      if (t > 0.804 && t < 0.824) zone *= 0.03; // Crisp Encke Gap
+      if (t > 0.908 && t < 0.915) zone *= 0.06; // Keeler micro-gap
+    } else if (t > 0.958 && t < 0.974) {
+      zone = Math.exp(-Math.pow((t - 0.966) / 0.0042, 2.0)) * 0.25; // Narrow shepherd F-ring
+    }
+
+    const innerFeather = smoothstepJS(0.0, 0.035, t), outerFeather = smoothstepJS(1.0, 0.975, t);
+    let alpha = zone * (0.68 + 0.32 * micro) * innerFeather * outerFeather;
+    alpha = alpha < 0.012 ? alpha : Math.max(0.04, Math.min(0.54, alpha));
+
+    // Subtle cool-slate C-ring -> warm-dust B-ring -> icy-cyan outer A-ring chromatic shift
+    const col = cInner.clone();
+    if (t >= 0.205 && t < 0.53) col.lerp(cWarmDust, 0.45 + 0.45 * macro);
+    else if (t >= 0.60) col.lerp(cOuter, 0.55 + 0.40 * micro);
+    else col.lerp(cOuter, 0.22 * meso);
+
+    const r = Math.round(col.r * 255), gr = Math.round(col.g * 255), b = Math.round(col.b * 255);
+    g.fillStyle = `rgba(${r},${gr},${b},${alpha.toFixed(4)})`;
     g.fillRect(x, 0, 1, 4);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
   ringGapTexCache.set(key, tex);
   return tex;
+}
+
+function smoothstepJS(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
 }
 
 export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
@@ -139,13 +203,13 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         float specMask = uMode < 0.5 ? (1.0 - smoothstep(0.32, 0.46, h)) * 0.55 : (uMode > 2.5 ? 0.35 : 0.08);
         float spec = pow(max(0.0, dot(N, H)), 42.0) * specMask * day;
 
-        vec3 lit = albedo * (0.015 + 0.92 * max(0.0, NdotL) * day) + vec3(1.0, 0.95, 0.88) * spec;
-        lit += vec3(0.95, 0.45, 0.16) * term * 0.25 * (0.4 + 0.6 * albedo);
+        vec3 lit = albedo * (0.004 + 0.94 * max(0.0, NdotL) * day) + vec3(1.0, 0.95, 0.88) * spec;
+        lit += vec3(0.95, 0.45, 0.16) * term * 0.22 * (0.4 + 0.6 * albedo);
 
-        // Sun-facing Rayleigh limb scatter across inner disk up to silhouette
-        float innerLimb = pow(1.0 - clamp(dot(rawN, V), 0.0, 1.0), 3.4);
-        float sunLimb = smoothstep(-0.24, 0.65, rawNdotL);
-        lit += mix(uAtmoCol, vec3(1.0, 0.58, 0.28), term * 0.42) * innerLimb * sunLimb * (0.68 * uAtmoInt);
+        // Tight sun-masked Rayleigh limb scatter (pow 6.2, peak < 0.85 so cloud bands stay sharp, nightside stays 0.004 black)
+        float innerLimb = pow(1.0 - clamp(dot(rawN, V), 0.0, 1.0), 6.2);
+        float sunLimb = smoothstep(-0.08, 0.52, rawNdotL);
+        lit += mix(uAtmoCol, vec3(1.0, 0.58, 0.28), term * 0.38) * innerLimb * sunLimb * min(0.76, 0.64 * uAtmoInt);
 
         // Night-side emissive lava fissures or sparse outpost light clusters
         float night = smoothstep(0.06, -0.22, rawNdotL);
@@ -208,12 +272,13 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         vec3 N = normalize(vWorldN);
         vec3 V = normalize(cameraPosition - vWorldPos);
         float NdotV = clamp(dot(-N, V), 0.0, 1.0);
-        float corona = pow(clamp(NdotV / 0.315, 0.0, 1.0), 2.35);
+        float corona = pow(clamp(NdotV / 0.305, 0.0, 1.0), 2.85);
         float ndl = dot(N, normalize(uSunDir));
-        float sunMask = smoothstep(-0.25, 0.65, ndl);
-        float termWarm = exp(-pow((ndl - 0.02) / 0.18, 2.0));
-        vec3 col = mix(uColor, vec3(1.0, 0.58, 0.28), termWarm * 0.38);
-        gl_FragColor = vec4(col * corona * sunMask * (0.95 * uIntensity), corona * sunMask * 0.85);
+        float sunMask = smoothstep(-0.08, 0.52, ndl);
+        float termWarm = exp(-pow((ndl - 0.02) / 0.16, 2.0));
+        vec3 col = mix(uColor, vec3(1.0, 0.58, 0.28), termWarm * 0.35);
+        float peak = min(0.78, 0.72 * uIntensity);
+        gl_FragColor = vec4(col * corona * sunMask * peak, corona * sunMask * 0.72);
       }`,
   });
   group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.052, 56, 40), atmoMat));
@@ -250,13 +315,13 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         uniform sampler2D uMap; uniform vec3 uSunDir, uPlanetCenter; uniform float uPlanetRadius;
         void main(){
           vec4 tex = texture2D(uMap, vUv);
-          if (tex.a < 0.01) discard;
+          if (tex.a < 0.005) discard;
           vec3 rel = vWorldPos - uPlanetCenter;
           vec3 L = normalize(uSunDir);
           float along = dot(rel, L);
           float perp = length(rel - L * along);
-          float shadow = along < 0.0 ? mix(0.10, 1.0, smoothstep(uPlanetRadius * 0.93, uPlanetRadius * 1.05, perp)) : 1.0;
-          gl_FragColor = vec4(tex.rgb * 0.92 * shadow, tex.a);
+          float shadow = along < 0.0 ? mix(0.015, 1.0, smoothstep(uPlanetRadius * 0.975, uPlanetRadius * 1.028, perp)) : 1.0;
+          gl_FragColor = vec4(tex.rgb * 0.94 * shadow, tex.a);
         }`,
     });
     ringMesh = new THREE.Mesh(ringGeo, ringMat);

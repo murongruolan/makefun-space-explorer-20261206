@@ -373,6 +373,9 @@ export function buildHeavyDroneCarrier(spec, suite) {
 export function createPlayableShipAssembly(shipId = 'astraea') {
   const spec = PLAYABLE_SHIPS[shipId] || PLAYABLE_SHIPS.astraea;
   const regKey = `ship_${spec.id}`;
+  const cockpitCamPos = spec.id === 'astraea' ? [-0.52, 1.38, 1.05]
+    : spec.id === 'heliopause' ? [-0.12, 0.96, -1.15]
+    : [0.0, 0.68, -0.45];
   const glbClone = MODEL_REGISTRY[regKey]?.source === 'glb' ? getRegisteredGlbClone(regKey) : null;
   if (glbClone) {
     const L = spec.length;
@@ -392,7 +395,7 @@ export function createPlayableShipAssembly(shipId = 'astraea') {
       { pos: [rcsX, 0, -0.22 * L], dir: [1, 0, -0.25], side: 1 },
       { pos: [rcsX, 0, 0.26 * L], dir: [1, 0, 0.25], side: 1 },
     ];
-    return { hullGroup: glbClone, spinParts: [], engineSockets, rcsSockets, navL, navR, nosePos: noseOffset, root, spec };
+    return { hullGroup: glbClone, spinParts: [], engineSockets, rcsSockets, navL, navR, nosePos: noseOffset, cockpitCamPos, root, spec };
   }
 
   const suite = bakeHardSurfacePbrSuite(spec.id, spec.palette, spec.hullCode);
@@ -403,5 +406,5 @@ export function createPlayableShipAssembly(shipId = 'astraea') {
   root.name = `vessel_${spec.id}`;
   root.add(built.hullGroup);
   attachStandardVesselSockets(root, built.engineSockets, built.navL, built.navR, built.nosePos);
-  return { ...built, root, spec };
+  return { ...built, cockpitCamPos, root, spec };
 }

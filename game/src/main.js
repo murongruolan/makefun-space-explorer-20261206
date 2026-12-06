@@ -37,7 +37,7 @@ renderer.toneMapping = THREE.NoToneMapping;
 mountEl.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 9500);
-const skyLayer = createDualPassSkyLayer(scene, seed), postfx = createHdrPostPipeline(renderer), cockpitRig = createBridgeCockpitRig();
+const skyLayer = createDualPassSkyLayer(scene, seed), postfx = createHdrPostPipeline(renderer), cockpitRig = createBridgeCockpitRig(renderer);
 const tacticalCompass = createTacticalCompassRig(scene), starStreaks = createOverdriveStarStreakSystem(scene, seed);
 
 const campaign = createExpeditionCampaignState('astraea'), audio = createSciFiAudioEngine(isShotMode);

@@ -79,22 +79,24 @@ export function applyDeterministicShotStaging(shotName, api) {
     api.selectShip('astraea'); api.loadSector(0); api.setCockpit?.(true);
     const rt = api.getSectorRuntime();
     rt.stargates[0]?.ignite();
-    if (rt.stargates[0]) rt.stargates[0].root.position.set(-148, -14, -510);
+    if (rt.stargates[0]) rt.stargates[0].root.position.set(-48, 42, -510);
     if (rt.megastructures[0]) rt.megastructures[0].root.visible = false;
-    if (rt.satellites[0]) rt.satellites[0].root.position.set(-48, 38, -225);
-    if (rt.resourceNodes[1]) rt.resourceNodes[1].root.position.set(42, 22, -195);
+    if (rt.satellites[0]) rt.satellites[0].root.position.set(18, 52, -235);
+    if (rt.resourceNodes[1]) rt.resourceNodes[1].root.position.set(84, 28, -215);
     [0, 2, 3, 4].forEach((k) => { if (rt.resourceNodes[k]) { rt.resourceNodes[k].data.remaining = 0; rt.resourceNodes[k].root.visible = false; } });
     campaign.elapsedSeconds = 412.4;
     recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
     recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
     recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Conduit phase-locked to Sector II', 130, true);
     campaign.surveyDataTB = 1890; campaign.fuel = 119;
-    flight.position.set(-18, 4, 24); flight.yaw = -0.06; flight.pitch = 0.03; flight.velocity.set(15, -3.5, -62);
-    flight.inertialDrift = true; flight.phaseCap = 94; flight.phaseRechargeFast = true;
+    flight.position.set(-18, 4, 24); flight.yaw = -0.12; flight.pitch = 0.05; flight.velocity.set(18, -3.5, -66);
+    flight.inertialDrift = true; flight.phaseCap = 92; flight.phaseRechargeFast = true;
     input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position);
     scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
-    for (let i = 0; i < 19; i++) stepSim(1 / 30);
+    for (let i = 0; i < 15; i++) stepSim(1 / 30);
+    input.keys.add('KeyA');
+    for (let i = 0; i < 4; i++) stepSim(1 / 30);
     return true;
   }
 

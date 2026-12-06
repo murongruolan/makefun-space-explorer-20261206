@@ -6,22 +6,22 @@ import { createRealisticPlanetAssembly } from './planetShader.js';
 const SECTOR_BACKGROUND_GIANTS = [
   [
     {
-      id: 'bg_hyperion_major', kind: 'super_gas', radius: 35500, ringInner: 47000, ringOuter: 81000,
-      ringTilt: [-0.40, -0.18, 0.28], position: [51000, -11500, -82000], phaseLightDir: [-0.76, 0.42, 0.16],
-      oceanColor: '#1d374d', baseColor: '#4f7691', bandColor: '#b5ccd9',
-      ringColorA: '#5f8ca8', ringColorB: '#d6ebf7', atmosphereColor: 0x5cc4ff, atmoIntensity: 1.12, spinRate: 0.008,
+      id: 'bg_hyperion_major', kind: 'super_gas', radius: 26500, ringInner: 35000, ringOuter: 62500,
+      ringTilt: [0.38, 0.08, -0.16], position: [22500, -9500, -96000], phaseLightDir: [-0.895, 0.085, 0.438],
+      oceanColor: '#193247', baseColor: '#4c7490', bandColor: '#b7cddb',
+      ringColorA: '#5c8aa6', ringColorB: '#d6eaf6', atmosphereColor: 0x5cc4ff, atmoIntensity: 0.90, spinRate: 0.008,
     },
     {
-      id: 'bg_cryo_moonlet', kind: 'icy_moon', radius: 4600, position: [16000, 26500, -122000], phaseLightDir: [-0.72, 0.42, 0.22],
-      oceanColor: '#1c2f42', baseColor: '#5c748a', bandColor: '#bfd2e3', atmosphereColor: 0x74ccff, atmoIntensity: 0.65, hasClouds: false, spinRate: 0.012,
+      id: 'bg_cryo_moonlet', kind: 'icy_moon', radius: 4600, position: [16000, 26500, -122000], phaseLightDir: [-0.78, 0.34, 0.52],
+      oceanColor: '#1c2f42', baseColor: '#5c748a', bandColor: '#bfd2e3', atmosphereColor: 0x74ccff, atmoIntensity: 0.62, hasClouds: false, spinRate: 0.012,
     },
   ],
   [
     {
-      id: 'bg_abyssal_jovian', kind: 'super_gas', radius: 36000, ringInner: 47000, ringOuter: 82000,
-      ringTilt: [0.38, -0.24, 0.30], position: [-44000, -13500, -82000], phaseLightDir: [0.68, 0.38, -0.16],
+      id: 'bg_abyssal_jovian', kind: 'super_gas', radius: 35000, ringInner: 46000, ringOuter: 81000,
+      ringTilt: [0.32, 0.30, -0.34], position: [-42000, -13000, -85000], phaseLightDir: [0.79, 0.31, 0.52],
       oceanColor: '#181130', baseColor: '#43306b', bandColor: '#b8a8de',
-      ringColorA: '#6b5399', ringColorB: '#d4c4f2', atmosphereColor: 0x9b78ff, atmoIntensity: 0.95, spinRate: 0.008,
+      ringColorA: '#6b5399', ringColorB: '#d4c4f2', atmosphereColor: 0x9b78ff, atmoIntensity: 0.88, spinRate: 0.008,
     },
     {
       id: 'bg_shard_companion', kind: 'crystal_planet', radius: 6800, position: [38000, 22000, -112000], phaseLightDir: [0.65, 0.40, 0.22],

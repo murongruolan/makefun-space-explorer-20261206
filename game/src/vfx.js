@@ -147,6 +147,8 @@ export function createThrusterPlumeRig(shipAssembly, worldScene) {
       const baseLen = L * (0.16 + 0.46 * Math.min(1.15, thr)) * (1.0 + 1.40 * odBlend) * flicker;
       const widthScale = (0.76 + 0.26 * Math.min(1.3, thr)) * (1.0 - 0.18 * odBlend) * (0.97 + 0.04 * Math.cos(elapsed * 41.0));
       for (const p of plumes) {
+        p.holder.visible = !flight.cockpitMode;
+        p.rootHalo.visible = !flight.cockpitMode;
         p.holder.scale.set(widthScale, widthScale, baseLen);
         const haloSize = p.sock.radius * (2.4 + 2.2 * Math.min(1.35, thr) + 1.6 * odBlend) * flicker;
         p.rootHalo.scale.set(haloSize, haloSize, 1);
@@ -272,6 +274,7 @@ export function createRcsAttitudePuffSystem(shipAssembly) {
     update(flight, elapsed) {
       const yaw = flight.yawInput, pulse = 0.76 + 0.24 * Math.sin(elapsed * 52.0);
       for (const { mesh, rcs } of puffs) {
+        if (flight.cockpitMode) { mesh.visible = false; continue; }
         const isFore = rcs.pos[2] < 0;
         const active = (yaw > 0.1 && ((rcs.side > 0 && isFore) || (rcs.side < 0 && !isFore))) || (yaw < -0.1 && ((rcs.side < 0 && isFore) || (rcs.side > 0 && !isFore))) || (flight.braking && isFore) || (Math.abs(flight.pitchInput) > 0.2 && isFore);
         mesh.visible = active;
