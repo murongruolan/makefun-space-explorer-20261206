@@ -97,18 +97,15 @@ export function buildAstralConduitStargate(gateSpec) {
         const arr = boltGeo.attributes.position.array;
         let ptr = 0;
         for (let b = 0; b < 12; b++) {
-          const [sx, sy] = prongTipCoords[b];
-          const ta = (b / 12) * Math.PI * 2 + Math.sin(elapsed * 2.3 + b) * 0.45;
-          const tr = 8 + 14 * (0.5 + 0.5 * Math.sin(elapsed * 4.1 + b * 1.7));
-          const ex = Math.cos(ta) * tr, ey = Math.sin(ta) * tr;
+          const [sx, sy] = prongTipCoords[b], ta = (b / 12) * Math.PI * 2 + Math.sin(elapsed * 2.3 + b) * 0.45;
+          const tr = 8 + 14 * (0.5 + 0.5 * Math.sin(elapsed * 4.1 + b * 1.7)), ex = Math.cos(ta) * tr, ey = Math.sin(ta) * tr;
           let px = sx, py = sy, pz = 0;
           for (let s = 1; s <= segs; s++) {
             const t = s / segs, jit = s < segs ? (1 - Math.abs(t - 0.5)) * 4.2 : 0;
             const nx = sx + (ex - sx) * t + Math.sin(elapsed * 31 + b * 7.3 + s * 3.1) * jit;
             const ny = sy + (ey - sy) * t + Math.cos(elapsed * 27 + b * 5.1 + s * 4.7) * jit;
             const nz = Math.sin(elapsed * 23 + b + s) * jit * 0.55;
-            arr[ptr++] = px; arr[ptr++] = py; arr[ptr++] = pz;
-            arr[ptr++] = nx; arr[ptr++] = ny; arr[ptr++] = nz;
+            arr[ptr++] = px; arr[ptr++] = py; arr[ptr++] = pz; arr[ptr++] = nx; arr[ptr++] = ny; arr[ptr++] = nz;
             px = nx; py = ny; pz = nz;
           }
         }

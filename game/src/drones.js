@@ -29,24 +29,38 @@ export function buildAutonomousDroneMesh(accentColor = 0x56f6ff) {
   return group;
 }
 
-function makeLaserBeamAssembly(beamHex = 0x3effc8) {
+function makeLaserBeamAssembly(beamHex = 0x12ffa4) {
   const beamGroup = new THREE.Group();
   beamGroup.visible = false;
-  const outerGeo = new THREE.CylinderGeometry(0.46, 0.62, 1, 8, 1, true);
-  outerGeo.translate(0, 0.5, 0);
-  const outerMat = new THREE.MeshBasicMaterial({ color: beamHex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const coreGeo = new THREE.CylinderGeometry(0.16, 0.22, 1, 6, 1, true);
-  coreGeo.translate(0, 0.5, 0);
-  beamGroup.add(new THREE.Mesh(outerGeo, outerMat));
-  beamGroup.add(new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
-
-  const impactGlow = createRadialGlowSprite(beamHex, 9.5, 9.5, 0.92);
+  const uPulse = { value: 0.85 };
+  const beamMat = new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { uCol: { value: new THREE.Color(beamHex) }, uPulse },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `
+      varying vec2 vUv; uniform vec3 uCol; uniform float uPulse;
+      void main(){
+        float d = 1.0 - abs(vUv.x * 2.0 - 1.0);
+        float aura = pow(clamp(d, 0.0, 1.0), 2.4), core = pow(clamp(d, 0.0, 1.0), 11.0);
+        float tip = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
+        vec3 col = mix(uCol, vec3(0.86, 1.0, 0.96), core * 0.82);
+        gl_FragColor = vec4(col, (aura * 0.56 + core * 0.72) * tip * uPulse);
+      }`,
+  });
+  for (const ry of [0, Math.PI / 2]) {
+    const g = new THREE.PlaneGeometry(1.85, 1);
+    g.translate(0, 0.5, 0);
+    const m = new THREE.Mesh(g, beamMat);
+    m.rotation.y = ry;
+    beamGroup.add(m);
+  }
+  const impactGlow = createRadialGlowSprite(beamHex, 9.5, 9.5, 0.82);
   impactGlow.visible = false;
   const sparks = new THREE.Group();
   sparks.visible = false;
-  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xbaffef });
-  for (let i = 0; i < 4; i++) sparks.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), sparkMat));
-  return { beamGroup, outerMat, impactGlow, sparks };
+  const sparkMat = new THREE.MeshBasicMaterial({ color: 0x8effdc, toneMapped: false });
+  for (let i = 0; i < 4; i++) sparks.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), sparkMat));
+  return { beamGroup, uPulse, impactGlow, sparks };
 }
 
 export function createAutonomousDroneBay(worldScene) {
@@ -98,8 +112,8 @@ export function createAutonomousDroneBay(worldScene) {
       }
       const total = shipSpec.maxDrones + (upgrades.has('drone_overclock') ? 1 : 0);
       for (let i = 0; i < total; i++) {
-        const mesh = buildAutonomousDroneMesh(i % 2 === 0 ? 0x46f8e2 : 0x5cd8ff);
-        const laser = makeLaserBeamAssembly(i % 2 === 0 ? 0x3dffbe : 0x52ecff);
+        const mesh = buildAutonomousDroneMesh(i % 2 === 0 ? 0x2effad : 0x4ef2ff);
+        const laser = makeLaserBeamAssembly(i % 2 === 0 ? 0x00ff95 : 0x14e8ff);
         mesh.visible = deployed;
         container.add(mesh, laser.beamGroup, laser.impactGlow, laser.sparks);
         drones.push({ mesh, laser, phase: (i / total) * Math.PI * 2, pos: new THREE.Vector3(), harvestTimer: 0.4 * i });
@@ -154,21 +168,21 @@ export function createAutonomousDroneBay(worldScene) {
         };
 
         if (targetEntry) {
-          const standOffR = 21 + (i % 3) * 4;
-          const desired = new THREE.Vector3(targetEntry.pos.x + Math.cos(ang) * standOffR, targetEntry.pos.y + 6 + Math.sin(elapsed * 2.4 + i) * 3.5, targetEntry.pos.z + Math.sin(ang) * standOffR);
+          const standOffR = 19 + (i % 3) * 3;
+          const desired = new THREE.Vector3(targetEntry.pos.x + Math.cos(ang) * standOffR, targetEntry.pos.y + 9.5 + (i % 2) * 3.2 + Math.sin(elapsed * 2.4 + i) * 2.0, targetEntry.pos.z + Math.sin(ang) * standOffR);
           d.pos.lerp(desired, Math.min(1, dt * 3.8 * speedBoost));
           d.mesh.position.copy(d.pos);
           d.mesh.lookAt(targetEntry.pos);
           d.mesh.rotateZ(Math.sin(elapsed * 3.1 + i) * 0.24);
 
-          if (d.pos.distanceTo(targetEntry.pos) < 42) {
+          if (d.pos.distanceTo(targetEntry.pos) < 46) {
             tmpDir.copy(targetEntry.pos).sub(d.pos);
             const len = tmpDir.length();
             setBeamVis(true);
             d.laser.beamGroup.position.copy(d.pos);
             d.laser.beamGroup.scale.set(1, len, 1);
             d.laser.beamGroup.quaternion.setFromUnitVectors(upAxis, tmpDir.normalize());
-            d.laser.outerMat.opacity = 0.45 + 0.3 * Math.sin(elapsed * 26 + i * 2);
+            d.laser.uPulse.value = 0.78 + 0.22 * Math.sin(elapsed * 26 + i * 2);
             d.laser.impactGlow.position.copy(targetEntry.pos);
             const pulseS = 8.5 + 3.2 * Math.sin(elapsed * 22 + i);
             d.laser.impactGlow.scale.set(pulseS, pulseS, 1);
@@ -209,15 +223,8 @@ export function createAutonomousDroneBay(worldScene) {
       }
     },
     clearSectorTransient() {
-      while (capsules.length) {
-        container.remove(capsules.pop().mesh);
-      }
-      for (const d of drones) {
-        d.pos.set(0, 0, 0);
-        d.laser.beamGroup.visible = false;
-        d.laser.impactGlow.visible = false;
-        d.laser.sparks.visible = false;
-      }
+      while (capsules.length) container.remove(capsules.pop().mesh);
+      for (const d of drones) { d.pos.set(0, 0, 0); d.laser.beamGroup.visible = d.laser.impactGlow.visible = d.laser.sparks.visible = false; }
     },
   };
 }

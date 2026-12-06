@@ -25,101 +25,50 @@ export function createHolographicPulseScanner(worldScene) {
   eqRing.rotation.x = Math.PI / 2;
   root.add(eqRing);
 
-  let active = false;
-  let radius = 0;
-  let maxRadius = GAME_CONFIG.scanMaxRadius;
-  let cooldown = 0;
-  const pingedThisWave = new Set();
-  const contourLocks = [];
+  let active = false, radius = 0, maxRadius = GAME_CONFIG.scanMaxRadius, cooldown = 0;
+  const pingedThisWave = new Set(), contourLocks = [];
 
   function spawnTargetContourRing(targetKey, worldPos, baseScale, label, yieldTag, toneHex = 0x54f6ff) {
     const existing = contourLocks.find((c) => c.key === targetKey);
-    if (existing) {
-      existing.ttl = 7.5;
-      return;
-    }
-
-    const g = new THREE.Group();
-    g.position.copy(worldPos);
-    const matA = new THREE.MeshBasicMaterial({
-      color: toneHex, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-    });
+    if (existing) { existing.ttl = 7.5; return; }
+    const g = new THREE.Group(); g.position.copy(worldPos);
+    const matA = new THREE.MeshBasicMaterial({ color: toneHex, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const tube = Math.min(1.05, Math.max(0.32, baseScale * 0.01));
-    const r1 = new THREE.Mesh(new THREE.TorusGeometry(baseScale, tube, 8, 44), matA);
-    r1.rotation.x = Math.PI / 2 + 0.28;
-    const r2 = new THREE.Mesh(new THREE.TorusGeometry(baseScale * 0.86, tube * 0.78, 8, 40), matA);
-    r2.rotation.y = 0.55;
-    g.add(r1, r2);
-    highlightContainer.add(g);
-
-    contourLocks.push({
-      key: targetKey,
-      group: g,
-      r1,
-      r2,
-      mat: matA,
-      pos: worldPos.clone(),
-      label,
-      yieldTag,
-      ttl: 7.5,
-      maxTtl: 7.5,
-    });
+    const r1 = new THREE.Mesh(new THREE.TorusGeometry(baseScale, tube, 8, 44), matA); r1.rotation.x = Math.PI / 2 + 0.28;
+    const r2 = new THREE.Mesh(new THREE.TorusGeometry(baseScale * 0.86, tube * 0.78, 8, 40), matA); r2.rotation.y = 0.55;
+    g.add(r1, r2); highlightContainer.add(g);
+    contourLocks.push({ key: targetKey, group: g, r1, r2, mat: matA, pos: worldPos.clone(), label, yieldTag, ttl: 7.5, maxTtl: 7.5 });
   }
 
   return {
-    get isScanning() {
-      return active;
-    },
-    get currentRadius() {
-      return radius;
-    },
-    get activeLocks() {
-      return contourLocks;
-    },
+    get isScanning() { return active; },
+    get currentRadius() { return radius; },
+    get activeLocks() { return contourLocks; },
     emitHolographicScanWave(originPos, shipSpec) {
       if (cooldown > 0) return false;
-      active = true;
-      radius = 5;
-      maxRadius = GAME_CONFIG.scanMaxRadius * shipSpec.scanRadiusMult;
-      cooldown = GAME_CONFIG.scanCooldown;
-      pingedThisWave.clear();
-      root.position.copy(originPos);
-      root.visible = true;
+      active = true; radius = 5; maxRadius = GAME_CONFIG.scanMaxRadius * shipSpec.scanRadiusMult;
+      cooldown = GAME_CONFIG.scanCooldown; pingedThisWave.clear();
+      root.position.copy(originPos); root.visible = true;
       return true;
     },
     updatePulseScannerLock(dt, sectorRuntime, campaign, recordDiscoveryFn, callouts, audio) {
       if (cooldown > 0) cooldown = Math.max(0, cooldown - dt);
-
-      // Animate persistent 3D holographic contour scan rings
       for (let i = contourLocks.length - 1; i >= 0; i--) {
-        const c = contourLocks[i];
-        c.ttl -= dt;
-        if (c.ttl <= 0) {
-          highlightContainer.remove(c.group);
-          contourLocks.splice(i, 1);
-          continue;
-        }
-        c.r1.rotation.z += dt * 0.95;
-        c.r2.rotation.x -= dt * 1.15;
+        const c = contourLocks[i]; c.ttl -= dt;
+        if (c.ttl <= 0) { highlightContainer.remove(c.group); contourLocks.splice(i, 1); continue; }
+        c.r1.rotation.z += dt * 0.95; c.r2.rotation.x -= dt * 1.15;
         c.mat.opacity = 0.42 * Math.min(1, c.ttl / 1.4);
       }
-
       if (!active) return;
-
       radius += GAME_CONFIG.scanExpandSpeed * dt;
-      root.scale.setScalar(radius);
-      root.rotation.y += dt * 0.65;
+      root.scale.setScalar(radius); root.rotation.y += dt * 0.65;
       const fade = Math.max(0, 1.0 - radius / maxRadius);
-      fresnelMat.uniforms.uOpacity.value = 0.44 * fade;
-      wireMat.opacity = 0.2 * fade;
-      ringMat.opacity = 0.78 * fade;
+      fresnelMat.uniforms.uOpacity.value = 0.44 * fade; wireMat.opacity = 0.2 * fade; ringMat.opacity = 0.78 * fade;
 
       const origin = root.position;
       const tryPing = (id, pos, hitDist, ringR, label, tag, hex, onNew) => {
         if (hitDist <= radius && !pingedThisWave.has(id)) {
-          pingedThisWave.add(id);
-          spawnTargetContourRing(id, pos, ringR, label, tag, hex);
-          onNew?.();
+          pingedThisWave.add(id); spawnTargetContourRing(id, pos, ringR, label, tag, hex); onNew?.();
         }
       };
 

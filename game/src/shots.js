@@ -13,26 +13,30 @@ export function applyDeterministicShotStaging(shotName, api) {
 
   if (shotName === 'cover' || shotName === 'start') {
     campaign.unlockedGates.add('gate_alpha_to_1');
-    campaign.repairedRelayIds.add('sat_cryo_01');
+    ['sat_cryo_01', 'sat_cryo_02'].forEach((s) => campaign.repairedRelayIds.add(s));
+    campaign.discoveredSiteIds.add('site_wreck_vanguard');
     api.selectShip('astraea');
     api.loadSector(0);
     const rt = api.getSectorRuntime();
     rt.stargates[0]?.ignite();
-    if (rt.resourceNodes[1]) rt.resourceNodes[1].root.position.set(18, 11, -238);
-    if (rt.resourceNodes[0]) rt.resourceNodes[0].root.position.set(162, 14, -310);
+    if (rt.resourceNodes[1]) rt.resourceNodes[1].root.position.set(22, 2, -238);
+    if (rt.resourceNodes[0]) rt.resourceNodes[0].root.position.set(174, 12, -315);
+    if (rt.resourceNodes[3]) rt.resourceNodes[3].root.position.set(248, 22, -372);
+    [2, 4].forEach((k) => { if (rt.resourceNodes[k]) { rt.resourceNodes[k].data.remaining = 0; rt.resourceNodes[k].root.visible = false; } });
 
-    campaign.elapsedSeconds = 365;
+    campaign.elapsedSeconds = 365.65;
     recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
     recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Fluid vortex open to Sector II (2.0x Data)', 130, true);
     recordDiscovery(campaign, 'site_vesper_moon', 'Vesper Slingshot Well', 'Calibrated +48 m/s orbital gravity assist', 95, false);
-    campaign.surveyDataTB = 1480;
+    recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
+    campaign.surveyDataTB = 1675;
     campaign.fuel = 118;
 
-    flight.position.set(16, 15, -138); flight.yaw = -0.5; flight.pitch = 0.02; flight.velocity.set(22, 0, -48);
-    flight.orbitActive = true; flight.orbitYaw = 0.08; flight.orbitPitch = 0.11; input.keys.add('KeyW');
+    flight.position.set(18, 15, -136); flight.yaw = -0.48; flight.pitch = 0.02; flight.velocity.set(21, 0, -48);
+    flight.orbitActive = true; flight.orbitYaw = 0.07; flight.orbitPitch = 0.13; input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position);
     scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
-    for (let i = 0; i < 24; i++) stepSim(1 / 30);
+    for (let i = 0; i < 25; i++) stepSim(1 / 30);
     input.keys.add('KeyA');
     for (let i = 0; i < 5; i++) stepSim(1 / 30);
     return true;
@@ -56,12 +60,12 @@ export function applyDeterministicShotStaging(shotName, api) {
     campaign.upgrades.add('ramscoop');
     api.selectShip('swiftwing'); api.loadSector(0);
     const rt = api.getSectorRuntime();
-    if (rt.satellites[0]) rt.satellites[0].root.position.set(-138, 13, 162);
+    if (rt.satellites[0]) rt.satellites[0].root.position.set(-122, 9, 134);
     campaign.elapsedSeconds = 215;
     recordDiscovery(campaign, 'site_wreck_vanguard', 'Probe Wreck Vanguard-04', 'Salvaged deep-space flight recorder', 150, true);
     campaign.surveyDataTB = 960; campaign.fuel = 94;
-    flight.position.set(-86, 13, 242); flight.yaw = 0.72; flight.pitch = -0.02; flight.velocity.set(-28, 0, -36);
-    flight.orbitActive = true; flight.orbitYaw = -0.08; flight.orbitPitch = 0.1; input.keys.add('KeyW');
+    flight.position.set(-98, -5, 234); flight.yaw = 0.44; flight.pitch = 0.03; flight.velocity.set(-19, 1.2, -39);
+    flight.orbitActive = true; flight.orbitYaw = 0.08; flight.orbitPitch = 0.24; input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position);
     for (let i = 0; i < 25; i++) stepSim(1 / 30);
     input.keys.add('KeyD');

@@ -20,49 +20,33 @@ export function createFlightState(shipSpec, spawnPos = [0, 12, 220], spawnYaw = 
 }
 
 export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, dt) {
-  let bestBoost = 1.0;
-  let activeBody = '';
+  let bestBoost = 1.0, activeBody = '';
   const navBonus = upgrades.has('slingshot_nav') ? 1.45 : 1.0;
-
   for (const bodyObj of planets) {
     const p = bodyObj.data;
     if (!p.slingshotRadius) continue;
     tmpVecA.set(p.position[0], p.position[1], p.position[2]).sub(flight.position);
-    const dist = tmpVecA.length();
-    const minSafe = p.radius + 18;
-
-    // Soft planetary surface repulsion so ship never clips inside planets
+    const dist = tmpVecA.length(), minSafe = p.radius + 18;
     if (dist < minSafe && dist > 0.001) {
       tmpVecB.copy(tmpVecA).normalize().multiplyScalar(-1);
       flight.position.set(p.position[0], p.position[1], p.position[2]).addScaledVector(tmpVecB, minSafe);
       flight.velocity.addScaledVector(tmpVecB, 42 * dt);
       continue;
     }
-
     if (dist < p.slingshotRadius && dist >= minSafe) {
       const wellFactor = 1.0 - (dist - minSafe) / Math.max(1, p.slingshotRadius - minSafe);
       const dirToPlanet = tmpVecA.normalize();
-
-      // Gentle inward gravitational curvature
       flight.velocity.addScaledVector(dirToPlanet, p.gravityStrength * 0.42 * wellFactor * dt);
-
-      // Tangential slingshot acceleration along ship's orbital motion!
       const speed = flight.velocity.length();
       if (speed > 8) {
         tmpVecB.copy(flight.velocity).divideScalar(speed);
         const tangency = 1.0 - Math.abs(tmpVecB.dot(dirToPlanet));
-        const slingAccel =
-          p.gravityStrength * 0.92 * wellFactor * (0.35 + 0.65 * tangency) * shipSpec.slingshotBonus * navBonus;
-        flight.velocity.addScaledVector(tmpVecB, slingAccel * dt);
+        flight.velocity.addScaledVector(tmpVecB, p.gravityStrength * 0.92 * wellFactor * (0.35 + 0.65 * tangency) * shipSpec.slingshotBonus * navBonus * dt);
         const mult = 1.0 + 0.65 * wellFactor * shipSpec.slingshotBonus * navBonus;
-        if (mult > bestBoost) {
-          bestBoost = mult;
-          activeBody = p.name;
-        }
+        if (mult > bestBoost) { bestBoost = mult; activeBody = p.name; }
       }
     }
   }
-
   flight.slingshotMultiplier = THREE.MathUtils.lerp(flight.slingshotMultiplier, bestBoost, Math.min(1, dt * 5));
   flight.slingshotBodyName = activeBody;
 }

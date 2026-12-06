@@ -30,54 +30,29 @@ export function createThrusterPlumeRig(shipAssembly, worldScene) {
     plumes.push({ holder, sock, rootHalo });
   }
 
-  // World-space trailing plasma wake particle pool
-  const wakeCount = 84;
-  const wakePos = new Float32Array(wakeCount * 3);
-  const wakeData = [];
-  for (let i = 0; i < wakeCount; i++) {
-    wakeData.push({ life: 0, maxLife: 0.45, vx: 0, vy: 0, vz: 0 });
-    wakePos[i * 3 + 1] = -9999;
-  }
+  const wakeCount = 84, wakePos = new Float32Array(wakeCount * 3), wakeData = [];
+  for (let i = 0; i < wakeCount; i++) { wakeData.push({ life: 0, maxLife: 0.45, vx: 0, vy: 0, vz: 0 }); wakePos[i * 3 + 1] = -9999; }
   const wakeGeo = new THREE.BufferGeometry();
   wakeGeo.setAttribute('position', new THREE.BufferAttribute(wakePos, 3));
-  const wakeMat = new THREE.PointsMaterial({
-    map: getRadialGlowTexture(),
-    color: palette.plumeFull,
-    size: 5.2,
-    transparent: true,
-    opacity: 0.64,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
+  const wakeMat = new THREE.PointsMaterial({ map: getRadialGlowTexture(), color: palette.plumeFull, size: 5.2, transparent: true, opacity: 0.64, blending: THREE.AdditiveBlending, depthWrite: false });
   const wakePoints = new THREE.Points(wakeGeo, wakeMat);
   wakePoints.frustumCulled = false;
   worldScene.add(wakePoints);
 
-  let spawnCursor = 0;
-  let spawnTimer = 0;
-  const cIdle = new THREE.Color(palette.plumeIdle);
-  const cFull = new THREE.Color(palette.plumeFull);
-  const cBoost = new THREE.Color(palette.plumeBoost);
+  let spawnCursor = 0, spawnTimer = 0;
+  const cIdle = new THREE.Color(palette.plumeIdle), cFull = new THREE.Color(palette.plumeFull), cBoost = new THREE.Color(palette.plumeBoost);
 
   return {
     wakePoints,
     update(flight, dt, elapsed) {
-      const thr = Math.max(0.14, flight.throttle);
-      const flicker = 0.92 + 0.14 * Math.sin(elapsed * 44.0);
-
-      if (flight.boosting) {
-        outerMat.color.copy(cBoost).lerp(cFull, 0.25);
-      } else {
-        outerMat.color.copy(cIdle).lerp(cFull, Math.min(1, thr));
-      }
+      const thr = Math.max(0.14, flight.throttle), flicker = 0.92 + 0.14 * Math.sin(elapsed * 44.0);
+      outerMat.color.copy(flight.boosting ? cBoost : cIdle).lerp(cFull, flight.boosting ? 0.25 : Math.min(1, thr));
       wakeMat.color.copy(outerMat.color);
       outerMat.opacity = 0.42 + 0.48 * Math.min(1, thr);
 
       const baseLen = shipAssembly.spec.length * (0.14 + 0.56 * thr) * flicker;
       const widthScale = (0.82 + 0.36 * Math.min(1.3, thr)) * (0.96 + 0.06 * Math.cos(elapsed * 37.0));
-
-      for (let i = 0; i < plumes.length; i++) {
-        const p = plumes[i];
+      for (const p of plumes) {
         p.holder.scale.set(widthScale, widthScale, baseLen);
         const haloSize = p.sock.radius * (4.2 + 4.4 * Math.min(1.35, thr)) * flicker;
         p.rootHalo.scale.set(haloSize, haloSize, 1);
@@ -85,47 +60,31 @@ export function createThrusterPlumeRig(shipAssembly, worldScene) {
         p.rootHalo.material.opacity = 0.45 + 0.48 * Math.min(1, thr);
       }
 
-      // Emit world-space exhaust wake particles from nozzles
       spawnTimer += dt * (18 + thr * 68);
       shipAssembly.root.getWorldQuaternion(tmpWorldQuat);
       while (spawnTimer >= 1.0) {
         spawnTimer -= 1.0;
         const p = plumes[spawnCursor % plumes.length];
         p.holder.getWorldPosition(tmpWorldPos);
-        const slot = wakeData[spawnCursor % wakeCount];
-        const idx = (spawnCursor % wakeCount) * 3;
-        wakePos[idx] = tmpWorldPos.x;
-        wakePos[idx + 1] = tmpWorldPos.y;
-        wakePos[idx + 2] = tmpWorldPos.z;
-
-        const aft = new THREE.Vector3(0, 0, 1).applyQuaternion(tmpWorldQuat);
-        const ejectSpeed = 24 + thr * 46;
-        slot.vx = flight.velocity.x * 0.35 + aft.x * ejectSpeed + (Math.sin(spawnCursor * 12.7) * 3.2);
-        slot.vy = flight.velocity.y * 0.35 + aft.y * ejectSpeed + (Math.cos(spawnCursor * 9.1) * 3.2);
+        const slot = wakeData[spawnCursor % wakeCount], idx = (spawnCursor % wakeCount) * 3;
+        wakePos[idx] = tmpWorldPos.x; wakePos[idx + 1] = tmpWorldPos.y; wakePos[idx + 2] = tmpWorldPos.z;
+        const aft = new THREE.Vector3(0, 0, 1).applyQuaternion(tmpWorldQuat), ejectSpeed = 24 + thr * 46;
+        slot.vx = flight.velocity.x * 0.35 + aft.x * ejectSpeed + Math.sin(spawnCursor * 12.7) * 3.2;
+        slot.vy = flight.velocity.y * 0.35 + aft.y * ejectSpeed + Math.cos(spawnCursor * 9.1) * 3.2;
         slot.vz = flight.velocity.z * 0.35 + aft.z * ejectSpeed;
-        slot.maxLife = 0.34 + 0.18 * Math.min(1, thr);
-        slot.life = slot.maxLife;
+        slot.life = slot.maxLife = 0.34 + 0.18 * Math.min(1, thr);
         spawnCursor++;
       }
-
       for (let i = 0; i < wakeCount; i++) {
-        const s = wakeData[i];
-        const idx = i * 3;
+        const s = wakeData[i], idx = i * 3;
         if (s.life > 0) {
-          s.life -= dt;
-          wakePos[idx] += s.vx * dt;
-          wakePos[idx + 1] += s.vy * dt;
-          wakePos[idx + 2] += s.vz * dt;
+          s.life -= dt; wakePos[idx] += s.vx * dt; wakePos[idx + 1] += s.vy * dt; wakePos[idx + 2] += s.vz * dt;
           if (s.life <= 0) wakePos[idx + 1] = -9999;
         }
       }
       wakeGeo.attributes.position.needsUpdate = true;
     },
-    dispose() {
-      worldScene.remove(wakePoints);
-      wakeGeo.dispose();
-      wakeMat.dispose();
-    },
+    dispose() { worldScene.remove(wakePoints); wakeGeo.dispose(); wakeMat.dispose(); },
   };
 }
 

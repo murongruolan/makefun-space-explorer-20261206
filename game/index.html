@@ -15,85 +15,45 @@
 
   <div id="hud-overlay" class="hud-overlay">
     <section id="hud-vessel-panel" class="hud-card hud-top-left">
-      <div class="vessel-header">
-        <span id="hud-ship-name" class="vessel-name">ESV ASTRAEA</span>
-        <span id="hud-ship-role" class="vessel-role">RING-SURVEYOR</span>
-      </div>
-      <div class="bar-group">
-        <div class="bar-label-row"><span>DEUTERIUM FUEL</span><span id="hud-fuel-text" class="bar-value">100% · +0.0/s</span></div>
-        <div class="bar-track"><div id="hud-fuel-fill" class="bar-fill fill-fuel"></div></div>
-      </div>
-      <div class="bar-group">
-        <div class="bar-label-row"><span>HULL &amp; THERMAL SHIELD</span><span id="hud-hull-text" class="bar-value">100% · NOMINAL</span></div>
-        <div class="bar-track"><div id="hud-hull-fill" class="bar-fill fill-hull"></div></div>
-      </div>
+      <div class="vessel-header"><span id="hud-ship-name" class="vessel-name">ESV ASTRAEA</span><span id="hud-ship-role" class="vessel-role">RING-SURVEYOR</span></div>
+      <div class="bar-group"><div class="bar-label-row"><span>DEUTERIUM FUEL</span><span id="hud-fuel-text" class="bar-value">100% · +0.0/s</span></div><div class="bar-track"><div id="hud-fuel-fill" class="bar-fill fill-fuel"></div></div></div>
+      <div class="bar-group"><div class="bar-label-row"><span>HULL &amp; THERMAL SHIELD</span><span id="hud-hull-text" class="bar-value">100% · NOMINAL</span></div><div class="bar-track"><div id="hud-hull-fill" class="bar-fill fill-hull"></div></div></div>
       <div class="stats-grid">
         <div class="stat-box"><span class="stat-label">SURVEY DATA</span><span id="hud-data-value" class="stat-num accent-gold">240 TB</span></div>
         <div class="stat-box"><span class="stat-label">EXPEDITION</span><span id="hud-cycle-value" class="stat-num">CYCLE 1.0</span></div>
       </div>
-      <div id="hud-status-pills" class="status-pills">
-        <span id="pill-drones" class="pill pill-dim">DRONES STANDBY [F]</span>
-        <span id="pill-drift" class="pill pill-dim">NEWTONIAN THRUST</span>
-        <span id="pill-slingshot" class="pill pill-hidden">SLINGSHOT ×1.0</span>
-      </div>
+      <div id="hud-status-pills" class="status-pills"><span id="pill-drones" class="pill pill-dim">DRONES STANDBY [F]</span><span id="pill-drift" class="pill pill-dim">NEWTONIAN THRUST</span><span id="pill-slingshot" class="pill pill-hidden">SLINGSHOT ×1.0</span></div>
     </section>
-
     <section id="hud-radar-panel" class="hud-card hud-top-right">
-      <div class="radar-header">
-        <span id="hud-sector-name" class="sector-title">SECTOR I · CRYO-VEIL REACH</span>
-        <span id="hud-sector-mult" class="sector-mult">1.0× DATA</span>
-      </div>
+      <div class="radar-header"><span id="hud-sector-name" class="sector-title">SECTOR I · CRYO-VEIL REACH</span><span id="hud-sector-mult" class="sector-mult">1.0× DATA</span></div>
       <div class="radar-wrap"><canvas id="radar-canvas" width="188" height="188"></canvas></div>
       <div id="hud-waypoint-info" class="radar-footer">GATE ALPHA: SCAN 2 RELAYS</div>
     </section>
-
     <section id="hud-log-panel" class="hud-card hud-bottom-right">
       <div class="log-header"><span>DISCOVERY LOG</span><span id="hud-log-count" class="log-count">1 / 15 SITES</span></div>
       <ul id="discovery-list" class="discovery-list"></ul>
     </section>
-
     <section id="hud-flight-bar" class="hud-bottom-center">
       <div id="context-prompt" class="context-prompt hidden">[E] DOCK AT THE MERIDIAN ARK</div>
       <div class="flight-readout">
         <div class="speed-cluster"><span id="hud-speed-value" class="speed-num">0</span><span class="speed-unit">m/s</span></div>
-        <div class="throttle-cluster">
-          <span id="hud-throttle-label">THR 0%</span>
-          <span id="hud-target-readout" class="target-readout">NO LOCK · PRESS [SPACE] TO PULSE SCAN</span>
-        </div>
+        <div class="throttle-cluster"><span id="hud-throttle-label">THR 0%</span><span id="hud-target-readout" class="target-readout">NO LOCK · PRESS [SPACE] TO PULSE SCAN</span></div>
       </div>
-      <div class="controls-strip">
-        <span><b>W/S</b> Thrust</span><span><b>A/D</b> Yaw</span><span><b>SHIFT</b> Boost</span><span><b>C</b> Drift</span>
-        <span><b>SPACE</b> Scan</span><span><b>F</b> Drones</span><span><b>E</b> Action</span><span><b>M</b> Star Chart</span>
-      </div>
+      <div class="controls-strip"><span><b>W/S</b> Thrust</span><span><b>A/D</b> Yaw</span><span><b>SHIFT</b> Boost</span><span><b>C</b> Drift</span><span><b>SPACE</b> Scan</span><span><b>F</b> Drones</span><span><b>E</b> Action</span><span><b>M</b> Star Chart</span></div>
     </section>
   </div>
 
   <div id="station-modal" class="modal-backdrop hidden">
     <div class="station-dialog">
-      <div class="modal-top">
-        <div><div class="modal-kicker">ORBITAL SANCTUARY · SECTOR I HOME BASE</div><h2 class="modal-title">THE MERIDIAN ARK — HANGAR &amp; SURVEY LAB</h2></div>
-        <button id="btn-undock" class="btn-primary">[E / ESC] LAUNCH TO ORBIT</button>
-      </div>
-      <div class="station-status-bar">
-        <span id="station-fuel-status">DEUTERIUM REFILLED TO 100% · HULL RESTORED</span>
-        <span id="station-data-balance" class="accent-gold">AVAILABLE DATA: 240 TB</span>
-      </div>
-      <div class="station-columns">
-        <div class="station-col"><h3>SELECT EXPEDITION VESSEL [KEYS 1 / 2 / 3]</h3><div id="ship-cards-list" class="card-stack"></div></div>
-        <div class="station-col"><h3>RESEARCH ROUTE-ALTERING UPGRADES</h3><div id="upgrade-cards-list" class="card-stack"></div></div>
-      </div>
+      <div class="modal-top"><div><div class="modal-kicker">ORBITAL SANCTUARY · SECTOR I HOME BASE</div><h2 class="modal-title">THE MERIDIAN ARK — HANGAR &amp; SURVEY LAB</h2></div><button id="btn-undock" class="btn-primary">[E / ESC] LAUNCH TO ORBIT</button></div>
+      <div class="station-status-bar"><span id="station-fuel-status">DEUTERIUM REFILLED TO 100% · HULL RESTORED</span><span id="station-data-balance" class="accent-gold">AVAILABLE DATA: 240 TB</span></div>
+      <div class="station-columns"><div class="station-col"><h3>SELECT EXPEDITION VESSEL [KEYS 1 / 2 / 3]</h3><div id="ship-cards-list" class="card-stack"></div></div><div class="station-col"><h3>RESEARCH ROUTE-ALTERING UPGRADES</h3><div id="upgrade-cards-list" class="card-stack"></div></div></div>
     </div>
   </div>
 
   <div id="starchart-modal" class="starchart-backdrop hidden">
     <div class="starchart-frame">
-      <div class="starchart-header">
-        <div><span class="modal-kicker">ASTROMETRIC NAVIGATION CONSOLE</span><h2 class="modal-title">THREE-SECTOR STARGATE &amp; ORBITAL NAV-CHART</h2></div>
-        <div class="starchart-controls">
-          <span id="starchart-summary" class="accent-cyan">CLICK ANY SECTOR OR SITE TO SET NAV BEACON</span>
-          <button id="btn-close-chart" class="btn-primary">[M / ESC] RETURN TO COCKPIT</button>
-        </div>
-      </div>
+      <div class="starchart-header"><div><span class="modal-kicker">ASTROMETRIC NAVIGATION CONSOLE</span><h2 class="modal-title">THREE-SECTOR STARGATE &amp; ORBITAL NAV-CHART</h2></div><div class="starchart-controls"><span id="starchart-summary" class="accent-cyan">CLICK ANY SECTOR OR SITE TO SET NAV BEACON</span><button id="btn-close-chart" class="btn-primary">[M / ESC] RETURN TO COCKPIT</button></div></div>
       <canvas id="starchart-canvas" width="1180" height="650"></canvas>
     </div>
   </div>
