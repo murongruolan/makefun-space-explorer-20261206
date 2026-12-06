@@ -33,6 +33,7 @@ export function createSciFiAudioEngine(isShotMode = false) {
     playDiscoveryChime() { [523.25, 659.25, 739.99, 987.77].forEach((f, i) => playTone(f, f * 1.005, 0.34, 'triangle', 0.055, i * 0.065)); },
     playStargateJump() { playTone(72, 340, 1.15, 'sawtooth', 0.075, 0); playTone(280, 1120, 1.1, 'sine', 0.065, 0.08); },
     playDroneToggle() { playTone(420, 680, 0.16, 'triangle', 0.05, 0); },
+    playOverdriveIgnite() { playTone(140, 920, 0.44, 'sawtooth', 0.075, 0); playTone(440, 1480, 0.36, 'sine', 0.055, 0.03); },
     playCapsuleCollect() { playTone(660, 990, 0.14, 'sine', 0.04, 0); },
     updateEngineHum(throttle, speed, slingshotMult) {
       if (!ctx || !humGain || !humOsc || !humFilter) return;

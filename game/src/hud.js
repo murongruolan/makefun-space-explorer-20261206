@@ -15,6 +15,7 @@ export function createExpeditionHudController(callbacks) {
   const radarCanvas = $('radar-canvas'), radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
   const elLogCount = $('hud-log-count'), elLogList = $('discovery-list'), elContextPrompt = $('context-prompt');
   const elSpeedValue = $('hud-speed-value'), elThrottleLabel = $('hud-throttle-label'), elTargetReadout = $('hud-target-readout');
+  const elPhaseLabel = $('hud-phase-label'), elPhasePct = $('hud-phase-pct'), elPhaseFill = $('hud-phase-fill'), elPhaseCluster = elPhaseFill?.closest('.phase-cluster');
   const elStationModal = $('station-modal'), elStationBalance = $('station-data-balance'), elShipCards = $('ship-cards-list');
   const elUpgradeCards = $('upgrade-cards-list'), btnUndock = $('btn-undock'), elOverlay = $('hud-overlay');
 
@@ -98,7 +99,7 @@ export function createExpeditionHudController(callbacks) {
       elCycleValue.textContent = `CYCLE ${campaign.cycle.toFixed(1)}`;
       elPillDrones.textContent = droneBay.isDeployed ? `DRONES ACTIVE ×${droneBay.activeCount}` : 'DRONES STANDBY [R]';
       elPillDrones.className = droneBay.isDeployed ? 'pill' : 'pill pill-dim';
-      elPillDrift.textContent = flight.inertialDrift ? 'INERTIAL DRIFT [0 FUEL]' : 'NEWTONIAN ASSIST';
+      elPillDrift.textContent = flight.inertialDrift ? 'UNCOUPLED DRIFT [0 DAMP]' : 'NEWTONIAN INERTIA';
       elPillDrift.className = flight.inertialDrift ? 'pill pill-gold' : 'pill pill-dim';
       elPillSlingshot.className = flight.slingshotMultiplier > 1.06 ? 'pill pill-gold' : 'pill pill-hidden';
       if (flight.slingshotMultiplier > 1.06) elPillSlingshot.textContent = `SLINGSHOT ×${flight.slingshotMultiplier.toFixed(2)}`;
@@ -114,7 +115,15 @@ export function createExpeditionHudController(callbacks) {
         elWaypoint.textContent = gate.data.active ? `${gate.data.name.split('→')[0].trim()} · ${gDist}m` : rdy ? `GATE READY [F] (${gDist}m)` : `GATE LOCKED · REPAIR RELAY (${gDist}m)`;
       }
       elSpeedValue.textContent = `${Math.round(flight.speed)}`;
-      elThrottleLabel.textContent = flight.boosting ? 'OVERDRIVE BOOST' : `THR ${Math.round(Math.min(1, flight.throttle) * 100)}%`;
+      const phasePct = Math.max(0, Math.min(100, Math.round(flight.phaseCap ?? 100)));
+      if (elPhasePct) elPhasePct.textContent = `${phasePct}%`;
+      if (elPhaseFill) elPhaseFill.style.width = `${phasePct}%`;
+      if (elPhaseLabel) {
+        elPhaseLabel.textContent = flight.phaseOverdrive ? 'OVERDRIVE' : flight.phaseProximityCut > 0 ? 'SAFE CUT' : flight.phaseRechargeFast && phasePct < 100 ? 'PHASE ×2.5' : 'PHASE CAP';
+      }
+      elPhaseCluster?.classList.toggle('active', Boolean(flight.phaseOverdrive));
+      elPhaseCluster?.classList.toggle('fast', Boolean(!flight.phaseOverdrive && flight.phaseRechargeFast && phasePct < 100));
+      elThrottleLabel.textContent = flight.phaseOverdrive ? 'PHASE OVERDRIVE 3.4×' : flight.boosting ? 'THRUST BOOST' : `THR ${Math.round(Math.min(1, flight.throttle) * 100)}%`;
       elTargetReadout.textContent = nearestTargetText;
       elContextPrompt.textContent = contextText || '';
       elContextPrompt.classList.toggle('hidden', !contextText);

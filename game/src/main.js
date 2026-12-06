@@ -8,18 +8,19 @@ import { createRealisticPlanetAssembly } from './render/planetShader.js';
 import { createDualPassSkyLayer } from './render/skyLayer.js';
 import { createHdrPostPipeline } from './render/postfx.js';
 import { createBridgeCockpitRig } from './render/cockpit.js';
+import { createTacticalCompassRig } from './render/tacticalCompass.js';
 import { parseBinaryGlbBuffer } from './render/glbLoader.js';
 import { MODEL_REGISTRY, modelsReady } from './modelRegistry.js';
 import { generateStarSectorLayout } from './sectorGen.js';
 import { createPlayableShipAssembly, setShipNebulaRimColor } from './shipMesh.js';
 import { buildMeridianArkStation, buildOrbitalRelaySatellite, buildPrecursorMegastructure } from './structures.js';
 import { buildCelestialBodyMesh, buildResourceNodeMesh, buildHazardFieldMesh } from './celestialBodies.js';
-import { createFlightState, stepNewtonianFlightDynamics, syncShipTransformAndCamera } from './physics.js';
+import { createFlightState, engagePhaseOverdrive, stepNewtonianFlightDynamics, syncShipTransformAndCamera } from './physics.js';
 import { createAutonomousDroneBay } from './drones.js';
 import { createHolographicPulseScanner } from './scanner.js';
 import { buildAstralConduitStargate, createWarpJumpTunnel } from './stargate.js';
 import { createExpeditionCampaignState, recordExpeditionDiscovery, switchPlayableShipAtStation, purchaseStationUpgrade } from './discoveries.js';
-import { createThrusterPlumeRig, createRcsAttitudePuffSystem, createFloatingCalloutManager } from './vfx.js';
+import { createThrusterPlumeRig, createOverdriveStarStreakSystem, createRcsAttitudePuffSystem, createFloatingCalloutManager } from './vfx.js';
 import { createSciFiAudioEngine } from './audio.js';
 import { createTacticalStarChartController } from './sectorMap.js';
 import { createExpeditionHudController } from './hud.js';
@@ -37,6 +38,7 @@ mountEl.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 9500);
 const skyLayer = createDualPassSkyLayer(scene, seed), postfx = createHdrPostPipeline(renderer), cockpitRig = createBridgeCockpitRig();
+const tacticalCompass = createTacticalCompassRig(scene), starStreaks = createOverdriveStarStreakSystem(scene, seed);
 
 const campaign = createExpeditionCampaignState('astraea'), audio = createSciFiAudioEngine(isShotMode);
 const callouts = createFloatingCalloutManager(document.getElementById('floating-callouts'));
@@ -87,7 +89,7 @@ function loadStarSector(sectorIndex, customSpawn = null) {
   };
   const sp = customSpawn || layout.spawnPos;
   flight.position.set(sp[0], sp[1], sp[2]); flight.velocity.set(0, 0, 0);
-  flight.yaw = layout.spawnYaw; flight.pitch = 0;
+  flight.yaw = layout.spawnYaw; flight.pitch = 0; flight.phaseOverdrive = false;
 }
 
 const hud = createExpeditionHudController({
@@ -168,7 +170,7 @@ function executeContextAction() {
     const next = cockpitRig.setActive(flag);
     flight.cockpitMode = next;
     hud.setCockpitMode(next);
-    if (next) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay);
+    if (next) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay, camera);
     return next;
   }
 
@@ -184,7 +186,15 @@ window.addEventListener('keydown', (ev) => {
     if (hud.isStationOpen) hud.setStationModalOpen(false, campaign);
     releasePointerLock(); syncFlightCursor();
   } else if (ev.code === 'KeyC') flight.inertialDrift = !flight.inertialDrift;
-  else if (ev.code === 'KeyV') { if (!hud.isStationOpen && !starChart.isOpen) setCockpitView(); }
+  else if (ev.code === 'KeyT' && !ev.repeat) {
+    flight.compassEnabled = !flight.compassEnabled;
+    callouts.spawn(flight.position, flight.compassEnabled ? 'ECLIPTIC COMPASS ONLINE' : 'ECLIPTIC COMPASS HIDDEN', 'cyan');
+  } else if (ev.code === 'KeyB' && !ev.repeat) {
+    if (!hud.isStationOpen && !starChart.isOpen) {
+      input.bDownAt = performance.now();
+      if (engagePhaseOverdrive(flight, sectorRuntime)) audio.playOverdriveIgnite();
+    }
+  } else if (ev.code === 'KeyV') { if (!hud.isStationOpen && !starChart.isOpen) setCockpitView(); }
   else if (ev.code === 'KeyR') { droneBay.toggleDeploy(undefined, flight.position); audio.playDroneToggle(); }
   else if (ev.code === 'Space') {
     ev.preventDefault();
@@ -201,6 +211,7 @@ window.addEventListener('keydown', (ev) => {
 
 window.addEventListener('keyup', (ev) => {
   input.keys.delete(ev.code);
+  if (ev.code === 'KeyB' && flight.phaseOverdrive && performance.now() - (input.bDownAt || 0) > 280) flight.phaseOverdrive = false;
   if (ev.code === 'ControlLeft' || ev.code === 'ControlRight') { input.ctrlHeld = input.keys.has('ControlLeft') || input.keys.has('ControlRight'); syncFlightCursor(); }
 });
 window.addEventListener('blur', () => { input.keys.clear(); input.ctrlHeld = false; flight.orbitActive = false; releasePointerLock(); syncFlightCursor(); });
@@ -284,6 +295,8 @@ function stepSimulation(dt) {
   const warpProg = warpState.active ? Math.min(1, warpState.timer / warpState.duration) : 0;
   syncShipTransformAndCamera(shipAssembly, camera, flight, warpProg, dt);
   skyLayer.syncAndStep(camera, sectorRuntime, dt, elapsed);
+  tacticalCompass.update(flight, sectorRuntime, campaign, scanner);
+  starStreaks.update(camera, flight, dt);
   cockpitRig.update(camera, skyLayer.sunDir, campaign, flight, sectorRuntime, droneBay, dt);
   plumeRig.wakeLines.visible = !flight.cockpitMode;
   plumeRig.update(flight, dt, elapsed); rcsRig.update(flight, elapsed);
@@ -309,9 +322,10 @@ if (isShotMode) {
   modelsReady.then(() => {
     applyDeterministicShotStaging(shot, {
       loadSector: loadStarSector, selectShip: mountPlayableVessel, setCockpit: setCockpitView, cockpitRig, getSectorRuntime: () => sectorRuntime,
+      engageOverdrive: () => engagePhaseOverdrive(flight, sectorRuntime),
       droneBay, scanner, starChart, callouts, flight, input, campaign, rng, recordDiscovery: recordExpeditionDiscovery, stepSim: stepSimulation,
     });
-    if (cockpitRig.isActive) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay);
+    if (cockpitRig.isActive) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay, camera);
     postfx.render(skyLayer, scene, camera, elapsed, cockpitRig);
     window.__SHOT_READY = true;
   });

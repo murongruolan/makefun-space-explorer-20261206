@@ -1,4 +1,4 @@
-// Newtonian propulsion, inertial drift, planetary gravity-well slingshot boosts, ramscoop & 3rd-person chase camera.
+// Vacuum Newtonian propulsion, uncoupled inertial drift, Phase-Capacitor Overdrive, gravity-well slingshots & chase camera.
 
 import * as THREE from 'three';
 import { GAME_CONFIG } from './config.js';
@@ -13,14 +13,44 @@ export function createFlightState(shipSpec, spawnPos = [0, 12, 220], spawnYaw = 
     velocity: new THREE.Vector3(0, 0, 0),
     yaw: spawnYaw, pitch: 0, visualRoll: 0, throttle: 0,
     boosting: false, inertialDrift: false, braking: false,
+    phaseCap: 100, phaseOverdrive: false, phaseIgniteSeq: 0, phaseRechargeFast: false,
+    phaseProximityCut: 0, overdriveVisual: 0, compassEnabled: true,
     yawInput: 0, pitchInput: 0, speed: 0,
-    slingshotMultiplier: 1.0, slingshotBodyName: '', fuelNetRate: 0, inHazardName: '',
+    slingshotMultiplier: 1.0, slingshotBodyName: '', inGravityWell: false, fuelNetRate: 0, inHazardName: '',
     orbitYaw: 0, orbitPitch: 0.22, orbitActive: false, cockpitMode: false,
   };
 }
 
+export function isNearProximityExclusion(pos, sectorRuntime, threshold = 160) {
+  if (!sectorRuntime) return false;
+  if (sectorRuntime.station) {
+    const sPos = sectorRuntime.station.data.position, colR = sectorRuntime.station.data.collisionRadius || 112;
+    if (Math.hypot(pos.x - sPos[0], pos.y - sPos[1], pos.z - sPos[2]) - colR < threshold) return true;
+  }
+  for (const bodyObj of sectorRuntime.planets) {
+    const p = bodyObj.data, minSafe = p.radius + 18;
+    if (Math.hypot(pos.x - p.position[0], pos.y - p.position[1], pos.z - p.position[2]) - minSafe < threshold) return true;
+  }
+  for (const gate of sectorRuntime.stargates) {
+    if (pos.distanceTo(gate.root.position) < threshold) return true;
+  }
+  return false;
+}
+
+export function engagePhaseOverdrive(flight, sectorRuntime) {
+  if (flight.phaseOverdrive) {
+    flight.phaseOverdrive = false;
+    return false;
+  }
+  if (flight.phaseCap < 12 || isNearProximityExclusion(flight.position, sectorRuntime, 160)) return false;
+  flight.phaseOverdrive = true;
+  flight.phaseProximityCut = 0;
+  flight.phaseIgniteSeq = (flight.phaseIgniteSeq || 0) + 1;
+  return true;
+}
+
 export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, dt) {
-  let bestBoost = 1.0, activeBody = '';
+  let bestBoost = 1.0, activeBody = '', insideWell = false;
   const navBonus = upgrades.has('slingshot_nav') ? 1.45 : 1.0;
   for (const bodyObj of planets) {
     const p = bodyObj.data;
@@ -34,6 +64,7 @@ export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, d
       continue;
     }
     if (dist < p.slingshotRadius && dist >= minSafe) {
+      insideWell = true;
       const wellFactor = 1.0 - (dist - minSafe) / Math.max(1, p.slingshotRadius - minSafe);
       const dirToPlanet = tmpVecA.normalize();
       flight.velocity.addScaledVector(dirToPlanet, p.gravityStrength * 0.42 * wellFactor * dt);
@@ -47,6 +78,7 @@ export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, d
       }
     }
   }
+  flight.inGravityWell = insideWell;
   flight.slingshotMultiplier = THREE.MathUtils.lerp(flight.slingshotMultiplier, bestBoost, Math.min(1, dt * 5));
   flight.slingshotBodyName = activeBody;
 }
@@ -71,12 +103,30 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
 
   const thrustHeld = input.keys.has('KeyW'), brakeHeld = input.keys.has('KeyS') || input.keys.has('KeyX');
   const boostHeld = (input.keys.has('ShiftLeft') || input.keys.has('ShiftRight')) && campaign.fuel > 1.0;
-  flight.braking = brakeHeld; flight.boosting = thrustHeld && boostHeld;
+  flight.braking = brakeHeld;
+  if (brakeHeld && flight.phaseOverdrive) flight.phaseOverdrive = false;
+  if (flight.phaseProximityCut > 0) flight.phaseProximityCut = Math.max(0, flight.phaseProximityCut - dt);
 
-  const maxCruise = shipSpec.maxSpeed * (upgrades.has('slingshot_nav') ? 1.25 : 1.0) * (flight.boosting ? 1.48 : 1.0) * flight.slingshotMultiplier;
+  if (flight.phaseOverdrive) {
+    if (isNearProximityExclusion(flight.position, sectorRuntime, 160)) {
+      flight.phaseOverdrive = false;
+      flight.phaseProximityCut = 1.35;
+    } else {
+      flight.phaseCap = Math.max(0, flight.phaseCap - 31.25 * dt);
+      if (flight.phaseCap <= 0.01) flight.phaseOverdrive = false;
+    }
+  }
+
+  flight.boosting = !flight.phaseOverdrive && thrustHeld && boostHeld;
+  const baseCruise = shipSpec.maxSpeed * (upgrades.has('slingshot_nav') ? 1.25 : 1.0) * flight.slingshotMultiplier;
+  const maxCruise = baseCruise * (flight.phaseOverdrive ? 3.4 : flight.boosting ? 1.48 : 1.0);
   let fuelDelta = 0;
 
-  if (thrustHeld && campaign.fuel > 0) {
+  if (flight.phaseOverdrive) {
+    flight.throttle = THREE.MathUtils.lerp(flight.throttle, 1.85, Math.min(1, dt * 10));
+    flight.velocity.addScaledVector(tmpForward, shipSpec.thrust * 3.8 * dt);
+    if (campaign.fuel > 0) fuelDelta -= shipSpec.fuelBurnRate * 1.15;
+  } else if (thrustHeld && campaign.fuel > 0) {
     flight.throttle = THREE.MathUtils.lerp(flight.throttle, flight.boosting ? 1.35 : 1.0, Math.min(1, dt * 6));
     flight.velocity.addScaledVector(tmpForward, shipSpec.thrust * (flight.boosting ? 1.62 : 1.0) * dt);
     fuelDelta -= shipSpec.fuelBurnRate * (flight.boosting ? 1.85 : 1.0);
@@ -89,13 +139,19 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
 
   if (brakeHeld) {
     flight.velocity.multiplyScalar(Math.max(0, 1.0 - 2.4 * dt)).addScaledVector(tmpForward, -shipSpec.thrust * 0.45 * dt);
-  } else if (!thrustHeld) {
-    flight.velocity.multiplyScalar(Math.max(0, 1.0 - (flight.inertialDrift ? 0.03 : 0.32) * dt));
+  } else if (!thrustHeld && !flight.phaseOverdrive) {
+    // True vacuum Newtonian inertia: 0.0 linear damping in uncoupled [C] drift, 0.045 gentle drag in coupled flight
+    const linDamp = flight.inertialDrift ? 0.0 : 0.045;
+    if (linDamp > 0) flight.velocity.multiplyScalar(Math.max(0, 1.0 - linDamp * dt));
   }
 
   applyGravityWellSlingshot(flight, shipSpec, upgrades, sectorRuntime.planets, dt);
   const spd = flight.velocity.length();
-  if (spd > maxCruise) flight.velocity.multiplyScalar(THREE.MathUtils.lerp(spd, maxCruise, Math.min(1, dt * 4)) / spd);
+  const speedCap = flight.inertialDrift && !flight.phaseOverdrive && flight.phaseProximityCut <= 0 ? baseCruise * 3.42 : maxCruise;
+  if (spd > speedCap) {
+    const easeRate = flight.phaseProximityCut > 0 ? 3.8 : flight.phaseOverdrive ? 6.0 : thrustHeld ? 2.4 : 0.85;
+    flight.velocity.multiplyScalar(THREE.MathUtils.lerp(spd, speedCap, Math.min(1, dt * easeRate)) / spd);
+  }
   flight.position.addScaledVector(flight.velocity, dt);
   flight.speed = flight.velocity.length();
 
@@ -111,15 +167,29 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
   }
 
   const scoopMult = upgrades.has('ramscoop') ? 2.2 : 1.0;
-  if (sectorRuntime.layout.sectorIndex === 1 && flight.speed > 18) fuelDelta += 0.55 * scoopMult;
+  let inDeuteriumPlume = false;
+  if (sectorRuntime.layout.sectorIndex === 1 && flight.speed > 18) {
+    fuelDelta += 0.55 * scoopMult;
+    inDeuteriumPlume = true;
+  }
   for (const node of sectorRuntime.resourceNodes) {
-    if (node.data.remaining > 0.05 && node.data.kind === 'plume' && flight.position.distanceTo(node.root.position) < 68) {
-      fuelDelta += 4.2 * scoopMult;
-      node.data.remaining = Math.max(0.1, node.data.remaining - 0.04 * dt);
+    if (node.data.remaining > 0.05 && node.data.kind === 'plume') {
+      const pDist = flight.position.distanceTo(node.root.position);
+      if (pDist < 92) inDeuteriumPlume = true;
+      if (pDist < 68) {
+        fuelDelta += 4.2 * scoopMult;
+        node.data.remaining = Math.max(0.1, node.data.remaining - 0.04 * dt);
+      }
     }
   }
   campaign.fuel = THREE.MathUtils.clamp(campaign.fuel + fuelDelta * dt, 0, shipSpec.maxFuel);
   flight.fuelNetRate = fuelDelta;
+
+  flight.phaseRechargeFast = Boolean(flight.inGravityWell || inDeuteriumPlume);
+  if (!flight.phaseOverdrive && flight.phaseCap < 100) {
+    const chgRate = 9.5 * (flight.phaseRechargeFast ? 2.5 : 1.0);
+    flight.phaseCap = Math.min(100, flight.phaseCap + chgRate * dt);
+  }
 
   flight.inHazardName = '';
   const shieldMitigation = (upgrades.has('corona_carapace') ? 0.25 : 1.0) / shipSpec.thermalShieldMult;
@@ -137,6 +207,8 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
   shipAssembly.root.position.copy(flight.position);
   shipAssembly.root.rotation.set(flight.pitch, flight.yaw, flight.visualRoll, 'YXZ');
   const L = shipAssembly.spec.length, sr = Math.min(1.5, flight.speed / 130);
+  flight.overdriveVisual = THREE.MathUtils.lerp(flight.overdriveVisual || 0, flight.phaseOverdrive ? 1 : 0, Math.min(1, dt * 6.5));
+  const odFov = 15.0 * flight.overdriveVisual;
 
   if (flight.cockpitMode) {
     shipAssembly.root.visible = false;
@@ -147,17 +219,21 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
     const lookPitch = flight.pitch + (flight.orbitActive ? -flight.orbitPitch * 0.65 : 0);
     const lookYaw = flight.yaw + (flight.orbitActive ? flight.orbitYaw : 0);
     camera.rotation.set(lookPitch, lookYaw, -flight.visualRoll * 0.45, 'YXZ');
-    const cFov = warpProgress > 0 ? 58 + Math.sin(warpProgress * Math.PI) * 30 : 56 + sr * 4.5;
+    const cFov = warpProgress > 0 ? 58 + Math.sin(warpProgress * Math.PI) * 30 : 56 + sr * 4.0 + odFov;
     if (Math.abs(camera.fov - cFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, cFov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
     return;
   }
 
   shipAssembly.root.visible = true;
   const distMult = flight.camBias ? flight.camBias[2] : 1.0;
-  const camDist = L * (2.35 + sr * 0.48) * distMult, camHeight = L * (0.68 + sr * 0.10), totalYaw = flight.yaw + flight.orbitYaw;
+  const camDist = L * (2.35 + Math.min(0.85, sr) * 0.36 + flight.overdriveVisual * 0.28) * distMult, camHeight = L * (0.68 + Math.min(0.85, sr) * 0.08), totalYaw = flight.yaw + flight.orbitYaw;
   const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.14, hd = camDist * Math.cos(totalPitch);
   tmpVecA.set(flight.position.x + Math.sin(totalYaw) * hd, flight.position.y + camHeight + Math.sin(totalPitch) * camDist * 0.45, flight.position.z + Math.cos(totalYaw) * hd);
-  camera.position.lerp(tmpVecA, Math.min(1, dt * 8.5));
+  if (dt >= 0.4) camera.position.copy(tmpVecA);
+  else {
+    camera.position.addScaledVector(flight.velocity, dt * 0.92);
+    camera.position.lerp(tmpVecA, Math.min(1, dt * 9.5));
+  }
   const la = flight.orbitActive && !flight.camBias ? 0 : L * 1.55, cosP = Math.cos(flight.pitch);
   const rightBias = flight.camBias ? flight.camBias[0] : (flight.orbitActive ? 0 : L * 0.22);
   const upBias = flight.camBias ? flight.camBias[1] : L * 0.18;
@@ -167,6 +243,6 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
     flight.position.z - Math.cos(flight.yaw) * cosP * la - Math.sin(totalYaw) * rightBias
   );
   camera.lookAt(tmpVecB);
-  const targetFov = warpProgress > 0 ? 60 + Math.sin(warpProgress * Math.PI) * 34 : 58 + sr * 6.5;
+  const targetFov = warpProgress > 0 ? 60 + Math.sin(warpProgress * Math.PI) * 34 : 58 + sr * 5.0 + odFov;
   if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
 }

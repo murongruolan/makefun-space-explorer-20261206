@@ -112,29 +112,44 @@ export function createBridgeCockpitRig() {
     const fuelPct = Math.round((campaign.fuel / spec.maxFuel) * 100);
     const hullPct = Math.round((campaign.hull / spec.maxHull) * 100);
 
-    // MFD 1: Propulsion & Deuterium Fuel
+    // MFD 1: Propulsion, Phase Capacitor [B] & Hull
     {
       const { ctx, canvas, tex } = mfdFuel;
-      drawMfdFrame(ctx, canvas.width, canvas.height, 'PROPULSION · FUEL', spec.hullCode || 'ESV-02');
+      const phasePct = Math.round(flight.phaseCap ?? 100);
+      drawMfdFrame(ctx, canvas.width, canvas.height, 'PROPULSION · PHASE', spec.hullCode || 'ESV-02');
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#8fa3b8'; ctx.font = '700 20px "Segoe UI", sans-serif';
-      ctx.fillText('DEUTERIUM RESERVE', 20, 84);
-      ctx.fillStyle = '#f2b45a'; ctx.font = '900 62px "Segoe UI", sans-serif';
-      ctx.fillText(`${fuelPct}%`, 20, 148);
-      ctx.fillStyle = '#e8eef5'; ctx.font = '800 24px "Segoe UI", sans-serif';
-      ctx.fillText(`${flight.fuelNetRate >= 0 ? '+' : ''}${flight.fuelNetRate.toFixed(1)}/s`, 205, 144);
-      ctx.fillStyle = '#14202e'; ctx.fillRect(20, 164, 472, 24);
+      ctx.fillStyle = '#8fa3b8'; ctx.font = '700 17px "Segoe UI", sans-serif';
+      ctx.fillText('DEUTERIUM FUEL', 20, 74);
+      ctx.fillStyle = '#f2b45a'; ctx.font = '900 38px "Segoe UI", sans-serif';
+      ctx.fillText(`${fuelPct}%`, 20, 112);
+      ctx.fillStyle = '#e8eef5'; ctx.font = '800 21px "Segoe UI", sans-serif';
+      ctx.fillText(`${flight.fuelNetRate >= 0 ? '+' : ''}${flight.fuelNetRate.toFixed(1)}/s`, 156, 110);
+      ctx.fillStyle = '#14202e'; ctx.fillRect(20, 122, 472, 16);
       ctx.fillStyle = fuelPct < 25 ? '#e65a46' : '#f2b45a';
-      ctx.fillRect(20, 164, Math.round(4.72 * Math.max(0, Math.min(100, fuelPct))), 24);
+      ctx.fillRect(20, 122, Math.round(4.72 * Math.max(0, Math.min(100, fuelPct))), 16);
 
-      ctx.fillStyle = '#8fa3b8'; ctx.font = '700 19px "Segoe UI", sans-serif';
-      ctx.fillText('HULL & THERMAL SHIELD', 20, 224);
-      ctx.fillStyle = '#6fd8e6'; ctx.font = '900 38px "Segoe UI", sans-serif';
-      ctx.fillText(`${hullPct}%`, 20, 268);
-      ctx.fillStyle = '#e8eef5'; ctx.font = '700 21px "Segoe UI", sans-serif';
-      ctx.fillText(flight.inHazardName ? 'ALERT' : 'NOMINAL', 155, 266);
-      ctx.fillStyle = '#14202e'; ctx.fillRect(20, 282, 472, 18);
-      ctx.fillStyle = '#6fd8e6'; ctx.fillRect(20, 282, Math.round(4.72 * Math.max(0, Math.min(100, hullPct))), 18);
+      ctx.fillStyle = '#8fa3b8'; ctx.font = '700 17px "Segoe UI", sans-serif';
+      ctx.fillText('PHASE CAPACITOR [B]', 20, 166);
+      ctx.fillStyle = flight.phaseOverdrive ? '#b494ff' : '#6ceeff'; ctx.font = '900 36px "Segoe UI", sans-serif';
+      ctx.fillText(`${phasePct}%`, 20, 202);
+      ctx.fillStyle = flight.phaseOverdrive ? '#d4b8ff' : flight.phaseRechargeFast ? '#f2b45a' : '#dbe5f0';
+      ctx.font = '800 19px "Segoe UI", sans-serif';
+      const pStatus = flight.phaseOverdrive ? 'OVERDRIVE 3.4×' : flight.phaseProximityCut > 0 ? 'PROX SAFE CUT' : flight.phaseRechargeFast && phasePct < 100 ? '×2.5 FAST CHG' : 'SUBLIGHT READY';
+      ctx.fillText(pStatus, 152, 200);
+      ctx.fillStyle = '#14202e'; ctx.fillRect(20, 212, 472, 16);
+      const pGrad = ctx.createLinearGradient(20, 0, 492, 0);
+      pGrad.addColorStop(0, '#5eeeff'); pGrad.addColorStop(1, '#9d7aff');
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(20, 212, Math.round(4.72 * Math.max(0, Math.min(100, phasePct))), 16);
+
+      ctx.fillStyle = '#8fa3b8'; ctx.font = '700 17px "Segoe UI", sans-serif';
+      ctx.fillText('HULL & THERMAL SHIELD', 20, 254);
+      ctx.fillStyle = '#6fd8e6'; ctx.font = '900 32px "Segoe UI", sans-serif';
+      ctx.fillText(`${hullPct}%`, 20, 286);
+      ctx.fillStyle = '#e8eef5'; ctx.font = '700 19px "Segoe UI", sans-serif';
+      ctx.fillText(flight.inHazardName ? 'THERMAL ALERT' : 'NOMINAL', 148, 284);
+      ctx.fillStyle = '#14202e'; ctx.fillRect(20, 294, 472, 13);
+      ctx.fillStyle = '#6fd8e6'; ctx.fillRect(20, 294, Math.round(4.72 * Math.max(0, Math.min(100, hullPct))), 13);
       tex.needsUpdate = true;
     }
 
@@ -220,29 +235,66 @@ export function createBridgeCockpitRig() {
       tex.needsUpdate = true;
     }
 
-    // Combiner HUD Glass Sight
-    {
-      const g = sightCtx;
-      g.clearRect(0, 0, 512, 320);
-      g.strokeStyle = 'rgba(111, 216, 230, 0.72)'; g.lineWidth = 2;
-      const cx = 256, cy = 148;
-      g.beginPath(); g.arc(cx, cy, 28, 0.25, Math.PI - 0.25); g.stroke();
-      g.beginPath(); g.arc(cx, cy, 28, Math.PI + 0.25, Math.PI * 2 - 0.25); g.stroke();
-      g.fillStyle = '#6fd8e6'; g.beginPath(); g.arc(cx, cy, 3, 0, Math.PI * 2); g.fill();
-      for (const dy of [-48, 48]) {
-        g.beginPath(); g.moveTo(cx - 72, cy + dy); g.lineTo(cx - 38, cy + dy);
-        g.moveTo(cx + 38, cy + dy); g.lineTo(cx + 72, cy + dy); g.stroke();
-      }
-      g.fillStyle = '#e8eef5'; g.font = '800 22px "Segoe UI", sans-serif';
-      g.textAlign = 'right'; g.fillText(`${Math.round(flight.speed)} m/s`, cx - 48, cy + 8);
-      g.fillStyle = '#f2b45a'; g.textAlign = 'left';
-      g.fillText(`THR ${Math.round(Math.min(1, flight.throttle) * 100)}%`, cx + 48, cy + 8);
-      sightTex.needsUpdate = true;
-    }
+    drawCombinerSight(flight);
   }
 
   let active = false, refreshTimer = 99;
-  const tmpInvQ = new THREE.Quaternion(), tmpSunLocal = new THREE.Vector3();
+  const tmpInvQ = new THREE.Quaternion(), tmpSunLocal = new THREE.Vector3(), tmpVelLocal = new THREE.Vector3();
+
+  function drawCombinerSight(flight) {
+    const g = sightCtx, cx = 256, cy = 148;
+    g.clearRect(0, 0, 512, 320);
+    g.strokeStyle = 'rgba(94, 238, 255, 0.74)'; g.lineWidth = 2;
+    g.beginPath(); g.arc(cx, cy, 26, 0.28, Math.PI - 0.28); g.stroke();
+    g.beginPath(); g.arc(cx, cy, 26, Math.PI + 0.28, Math.PI * 2 - 0.28); g.stroke();
+    g.fillStyle = '#5eeeff'; g.beginPath(); g.arc(cx, cy, 3, 0, Math.PI * 2); g.fill();
+    for (const dy of [-48, 48]) {
+      g.beginPath(); g.moveTo(cx - 72, cy + dy); g.lineTo(cx - 38, cy + dy);
+      g.moveTo(cx + 38, cy + dy); g.lineTo(cx + 72, cy + dy); g.stroke();
+    }
+
+    // Dynamic Amber Prograde Flight-Path Marker [O] (real Newtonian velocity bearing on HUD Combiner)
+    if (flight.speed > 2.0) {
+      tmpVelLocal.copy(flight.velocity).divideScalar(flight.speed).applyQuaternion(tmpInvQ);
+      const retro = tmpVelLocal.z > 0.05;
+      const fwdZ = Math.max(0.12, Math.abs(tmpVelLocal.z));
+      const fx = THREE.MathUtils.clamp(cx + Math.atan2(tmpVelLocal.x, fwdZ) * 335, 76, 436);
+      const fy = THREE.MathUtils.clamp(cy - Math.atan2(tmpVelLocal.y, Math.hypot(tmpVelLocal.x, fwdZ)) * 305, 42, 254);
+      const sep = Math.hypot(fx - cx, fy - cy);
+
+      if (sep > 14) {
+        g.save();
+        g.setLineDash([5, 5]);
+        g.strokeStyle = 'rgba(255, 179, 71, 0.52)'; g.lineWidth = 1.8;
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(fx, fy); g.stroke();
+        g.restore();
+      }
+      g.strokeStyle = '#ffb347'; g.lineWidth = 2.4;
+      g.beginPath(); g.arc(fx, fy, 10, 0, Math.PI * 2); g.stroke();
+      g.beginPath();
+      g.moveTo(fx - 21, fy); g.lineTo(fx - 10, fy);
+      g.moveTo(fx + 10, fy); g.lineTo(fx + 21, fy);
+      g.moveTo(fx, fy - 10); g.lineTo(fx, fy - 19);
+      // [O] framing brackets
+      g.moveTo(fx - 20, fy - 13); g.lineTo(fx - 25, fy - 13); g.lineTo(fx - 25, fy + 13); g.lineTo(fx - 20, fy + 13);
+      g.moveTo(fx + 20, fy - 13); g.lineTo(fx + 25, fy - 13); g.lineTo(fx + 25, fy + 13); g.lineTo(fx + 20, fy + 13);
+      if (retro) {
+        g.moveTo(fx - 6, fy - 6); g.lineTo(fx + 6, fy + 6);
+        g.moveTo(fx + 6, fy - 6); g.lineTo(fx - 6, fy + 6);
+      }
+      g.stroke();
+      if (retro || sep > 18) {
+        g.fillStyle = '#ffb347'; g.font = '700 15px "Segoe UI", sans-serif'; g.textAlign = 'center';
+        g.fillText(retro ? 'RETRO DRIFT' : 'PROGRADE [O]', fx, fy + 28);
+      }
+    }
+
+    g.fillStyle = '#e8eef5'; g.font = '800 20px "Segoe UI", sans-serif';
+    g.textAlign = 'right'; g.fillText(`${Math.round(flight.speed)} m/s`, cx - 42, cy + 68);
+    g.fillStyle = flight.phaseOverdrive ? '#c49eff' : '#ffb347'; g.textAlign = 'left';
+    g.fillText(flight.phaseOverdrive ? 'OVD 3.4×' : `THR ${Math.round(Math.min(1, flight.throttle) * 100)}%`, cx + 42, cy + 68);
+    sightTex.needsUpdate = true;
+  }
 
   return {
     scene,
@@ -253,7 +305,12 @@ export function createBridgeCockpitRig() {
       if (active) refreshTimer = 99;
       return active;
     },
-    forceRefresh(campaign, flight, sectorRuntime, droneBay) {
+    forceRefresh(campaign, flight, sectorRuntime, droneBay, mainCamera) {
+      if (mainCamera) tmpInvQ.copy(mainCamera.quaternion).invert();
+      else {
+        tmpSunLocal.set(flight.pitch, flight.yaw, -flight.visualRoll * 0.45);
+        tmpInvQ.setFromEuler(new THREE.Euler(flight.pitch, flight.yaw, -flight.visualRoll * 0.45, 'YXZ')).invert();
+      }
       redrawAllMfds(campaign, flight, sectorRuntime, droneBay);
       refreshTimer = 0;
     },
@@ -268,12 +325,13 @@ export function createBridgeCockpitRig() {
       rig.position.y = THREE.MathUtils.lerp(rig.position.y, -flight.pitchInput * 0.011, Math.min(1, dt * 8));
       rig.rotation.z = THREE.MathUtils.lerp(rig.rotation.z, -flight.yawInput * 0.018, Math.min(1, dt * 8));
 
-      // Rotate sunlight into camera-local cockpit space so canopy bevels respond naturally as ship banks!
+      // Rotate sunlight & prograde vector into camera-local cockpit space
       tmpInvQ.copy(mainCamera.quaternion).invert();
       tmpSunLocal.copy(sunWorldDir).applyQuaternion(tmpInvQ);
       sunBounce.position.copy(tmpSunLocal).multiplyScalar(4.0);
 
       combinerGlass.visible = true;
+      drawCombinerSight(flight);
       refreshTimer += dt;
       if (refreshTimer >= 0.2) {
         refreshTimer = 0;

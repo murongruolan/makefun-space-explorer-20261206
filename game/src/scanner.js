@@ -23,7 +23,7 @@ export function createHolographicPulseScanner(worldScene) {
   root.add(eqRing);
 
   let active = false, radius = 0, maxRadius = GAME_CONFIG.scanMaxRadius, cooldown = 0;
-  const pingedThisWave = new Set(), contourLocks = [];
+  const pingedThisWave = new Set(), scannedSectorIds = new Set(), contourLocks = [];
 
   function spawnTargetContourRing(targetKey, worldPos, baseScale, label, yieldTag, toneHex = 0x6fd8e6) {
     const existing = contourLocks.find((c) => c.key === targetKey);
@@ -47,6 +47,7 @@ export function createHolographicPulseScanner(worldScene) {
     get isScanning() { return active; },
     get currentRadius() { return radius; },
     get activeLocks() { return contourLocks; },
+    get scannedIds() { return scannedSectorIds; },
     emitHolographicScanWave(originPos, shipSpec) {
       if (cooldown > 0) return false;
       active = true; radius = 5; maxRadius = GAME_CONFIG.scanMaxRadius * shipSpec.scanRadiusMult;
@@ -70,7 +71,7 @@ export function createHolographicPulseScanner(worldScene) {
       ringMat.opacity = 0.32 * fade;
 
       const origin = root.position, tryPing = (id, pos, hitDist, ringR, label, tag, hex, onNew) => {
-        if (hitDist <= radius && !pingedThisWave.has(id)) { pingedThisWave.add(id); spawnTargetContourRing(id, pos, ringR, label, tag, hex); onNew?.(); }
+        if (hitDist <= radius && !pingedThisWave.has(id)) { pingedThisWave.add(id); scannedSectorIds.add(id); spawnTargetContourRing(id, pos, ringR, label, tag, hex); onNew?.(); }
       };
       for (const p of sectorRuntime.planets) {
         tryPing(p.data.id, p.root.position, Math.max(0, origin.distanceTo(p.root.position) - p.data.radius), p.data.radius * 1.15, p.data.name, 'SLINGSHOT WELL', 0x6fd8e6, () => {
@@ -97,6 +98,6 @@ export function createHolographicPulseScanner(worldScene) {
       for (const res of sectorRuntime.resourceNodes) if (res.data.remaining > 0.08) tryPing(res.data.id, res.root.position, origin.distanceTo(res.root.position), 19, res.data.name, `+${res.data.fuelYield} FUEL`, 0x6fd8e6);
       if (radius >= maxRadius) { active = false; root.visible = false; }
     },
-    clearSectorHighlights() { active = false; root.visible = false; while (contourLocks.length) highlightContainer.remove(contourLocks.pop().group); },
+    clearSectorHighlights() { active = false; root.visible = false; scannedSectorIds.clear(); while (contourLocks.length) highlightContainer.remove(contourLocks.pop().group); },
   };
 }

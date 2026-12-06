@@ -29,14 +29,47 @@ export function applyDeterministicShotStaging(shotName, api) {
     recordDiscovery(campaign, 'site_vesper_moon', 'Vesper Slingshot Well', 'Calibrated +48 m/s orbital gravity assist', 95, false);
     recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
     campaign.surveyDataTB = 1675; campaign.fuel = 118;
-    // Place ESV Astraea in lower-left velvet-dark starry sky off the white ring for crisp Fresnel rim & plume contrast!
-    flight.position.set(-84, -22, 48); flight.yaw = -0.14; flight.pitch = 0.04; flight.velocity.set(6, 0, -48);
-    flight.orbitActive = true; flight.orbitYaw = -0.01; flight.orbitPitch = 0.09; flight.camBias = [8.2, 3.05, 0.62];
+    // Place ESV Astraea in lower-left velvet-dark starry sky with holographic ecliptic compass & drift vector arc
+    if (rt.resourceNodes[1]) scanner.scannedIds?.add(rt.resourceNodes[1].data.id);
+    if (rt.resourceNodes[0]) scanner.scannedIds?.add(rt.resourceNodes[0].data.id);
+    flight.position.set(-84, -22, 54); flight.yaw = -0.06; flight.pitch = 0.04; flight.velocity.set(16, 0, -68);
+    flight.inertialDrift = true; flight.compassEnabled = true;
+    flight.orbitActive = true; flight.orbitYaw = -0.01; flight.orbitPitch = 0.14; flight.camBias = [7.6, 1.85, 0.86];
     input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position);
-    for (let i = 0; i < 25; i++) stepSim(1 / 30);
+    stepSim(0.5);
+    for (let i = 0; i < 18; i++) stepSim(1 / 30);
+    input.keys.delete('KeyW');
     input.keys.add('KeyA');
-    for (let i = 0; i < 5; i++) stepSim(1 / 30);
+    for (let i = 0; i < 7; i++) stepSim(1 / 30);
+    return true;
+  }
+
+  if (shotName === 'overdrive') {
+    campaign.unlockedGates.add('gate_alpha_to_1');
+    ['sat_cryo_01', 'sat_cryo_02'].forEach((s) => campaign.repairedRelayIds.add(s));
+    api.selectShip('astraea'); api.loadSector(0); api.setCockpit?.(false);
+    const rt = api.getSectorRuntime();
+    rt.stargates[0]?.ignite();
+    if (rt.stargates[0]) rt.stargates[0].root.position.set(48, 62, -640);
+    if (rt.satellites[0]) { rt.satellites[0].root.position.set(-215, 28, -295); scanner.scannedIds?.add(rt.satellites[0].data.id); }
+    if (rt.resourceNodes[1]) { rt.resourceNodes[1].root.position.set(-148, -26, -245); scanner.scannedIds?.add(rt.resourceNodes[1].data.id); }
+    [0, 2, 3, 4].forEach((k) => { if (rt.resourceNodes[k]) { rt.resourceNodes[k].data.remaining = 0; rt.resourceNodes[k].root.visible = false; } });
+    campaign.elapsedSeconds = 428.0;
+    recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
+    recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Fluid vortex open to Sector II (2.0x Data)', 130, true);
+    recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
+    campaign.surveyDataTB = 2140; campaign.fuel = 124;
+    // Start well clear of Meridian Ark (>400m) & Stargate (>480m) so Phase Overdrive stays 100% engaged at 490+ m/s!
+    flight.position.set(-96, -20, 62); flight.yaw = -0.02; flight.pitch = 0.04; flight.velocity.set(98, 4, -446);
+    flight.inertialDrift = true; flight.compassEnabled = true; flight.phaseCap = 82;
+    flight.orbitActive = true; flight.orbitYaw = 0.12; flight.orbitPitch = 0.18; flight.camBias = [5.8, 1.55, 0.92];
+    droneBay.toggleDeploy(true, flight.position);
+    stepSim(0.5); // Snap chase camera cleanly to initial vessel offset
+    api.engageOverdrive?.();
+    flight.overdriveVisual = 1.0;
+    flight.yaw = -0.32; // Uncoupled drift yaw so cyan Heading & amber Prograde vectors + slip sector arc open wide!
+    for (let i = 0; i < 6; i++) stepSim(1 / 30);
     return true;
   }
 
@@ -56,7 +89,8 @@ export function applyDeterministicShotStaging(shotName, api) {
     recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
     recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Conduit phase-locked to Sector II', 130, true);
     campaign.surveyDataTB = 1890; campaign.fuel = 119;
-    flight.position.set(-18, 4, 24); flight.yaw = -0.10; flight.pitch = 0.02; flight.velocity.set(8, 0, -56);
+    flight.position.set(-18, 4, 24); flight.yaw = -0.06; flight.pitch = 0.03; flight.velocity.set(15, -3.5, -62);
+    flight.inertialDrift = true; flight.phaseCap = 94; flight.phaseRechargeFast = true;
     input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position);
     scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
