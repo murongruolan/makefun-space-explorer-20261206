@@ -370,6 +370,11 @@ export function createBridgeCockpitRig(renderer = null) {
       ctx.moveTo(0, -76); ctx.lineTo(14, -22); ctx.lineTo(54, -46); ctx.lineTo(48, -12);
       ctx.lineTo(20, 32); ctx.lineTo(24, 66); ctx.lineTo(-24, 66); ctx.lineTo(-20, 32);
       ctx.lineTo(-48, -12); ctx.lineTo(-54, -46); ctx.lineTo(-14, -22); ctx.closePath();
+    } else if (shipId === 'excavator') {
+      // Industrial twin-mandible mining barge + 4 ore silos wireframe
+      ctx.moveTo(-26, -74); ctx.lineTo(-12, -74); ctx.lineTo(-10, -40); ctx.lineTo(10, -40);
+      ctx.lineTo(12, -74); ctx.lineTo(26, -74); ctx.lineTo(34, -32); ctx.lineTo(42, 46);
+      ctx.lineTo(30, 70); ctx.lineTo(-30, 70); ctx.lineTo(-42, 46); ctx.lineTo(-34, -32); ctx.closePath();
     } else if (shipId === 'heliopause') {
       // Twin-prong armored drone carrier wireframe
       ctx.moveTo(-22, -74); ctx.lineTo(-8, -74); ctx.lineTo(-8, -46); ctx.lineTo(8, -46);
@@ -385,12 +390,19 @@ export function createBridgeCockpitRig(renderer = null) {
     if (shipId === 'astraea' || !shipId) {
       ctx.beginPath(); ctx.arc(-34, -10, 26, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.arc(-34, -10, 19, 0, Math.PI * 2); ctx.stroke();
+    } else if (shipId === 'excavator') {
+      for (const sy of [-12, 18]) {
+        for (const sx of [-24, 24]) {
+          ctx.beginPath(); ctx.arc(sx, sy, 9, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
     }
     // Internal longitudinal spine & glowing aft plasma core pips
     ctx.strokeStyle = 'rgba(92, 230, 216, 0.42)'; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(0, -64); ctx.lineTo(0, 62); ctx.stroke();
     ctx.fillStyle = '#ffb347';
-    for (const nx of (shipId === 'heliopause' ? [-16, 0, 16] : [-10, 10])) {
+    const pipXs = shipId === 'excavator' ? [-20, -7, 7, 20] : shipId === 'heliopause' ? [-16, 0, 16] : [-10, 10];
+    for (const nx of pipXs) {
       ctx.beginPath(); ctx.arc(nx, 68, 3.5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
@@ -421,21 +433,22 @@ export function createBridgeCockpitRig(renderer = null) {
     const spec = campaign.shipSpec;
     const fuelPct = Math.round((campaign.fuel / spec.maxFuel) * 100);
     const hullPct = Math.round((campaign.hull / spec.maxHull) * 100);
+    const shieldPct = Math.round(((campaign.shield ?? spec.maxShield) / Math.max(1, spec.maxShield || 100)) * 100);
     const phasePct = Math.round(flight.phaseCap ?? 100);
 
-    // MFD_L1: Vessel Top-Down Wireframe Health + Precision Deuterium Scale
+    // MFD_L1: Vessel Top-Down Wireframe Health + Shield/Armor + Precision Deuterium Scale
     {
       const { ctx, canvas, tex, btnLabels } = mfdL1;
-      drawAvionicsBackdrop(ctx, canvas.width, canvas.height, 'VESSEL · PROPULSION', spec.hullCode || 'ESV-02', btnLabels);
-      drawTopDownShipSchematic(ctx, campaign.shipId, 112, 168, hullPct);
+      drawAvionicsBackdrop(ctx, canvas.width, canvas.height, 'VESSEL · PROPULSION', spec.hullCode || 'ESV-01', btnLabels);
+      drawTopDownShipSchematic(ctx, campaign.shipId, 112, 162, hullPct);
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#8cb6c8'; ctx.font = '700 14px "Segoe UI", sans-serif';
-      ctx.fillText('STRUCTURAL INTEGRITY', 112, 272);
-      ctx.fillStyle = flight.inHazardName ? '#ff6a52' : '#5ce6d8';
-      ctx.font = '900 32px "Segoe UI", sans-serif';
-      ctx.fillText(`${hullPct}%`, 112, 308);
-      ctx.font = '700 13px Consolas, monospace';
-      ctx.fillText(flight.inHazardName ? 'THERMAL WARN' : 'SHIELD NOMINAL', 112, 328);
+      ctx.fillStyle = '#ffd85e'; ctx.font = '800 15px Consolas, monospace';
+      ctx.fillText(`SHD ${shieldPct}%`, 112, 268);
+      ctx.fillStyle = flight.inHazardName || hullPct < 35 ? '#ff6a52' : '#5ce6d8';
+      ctx.font = '900 28px "Segoe UI", sans-serif';
+      ctx.fillText(`ARM ${hullPct}%`, 112, 300);
+      ctx.font = '700 12px Consolas, monospace';
+      ctx.fillText(flight.inHazardName ? 'THERMAL WARN' : shieldPct > 0 ? 'HONEYCOMB SHD' : 'SHIELD DOWN', 112, 322);
 
       // Right column: Deuterium Reserve + Net Flow + Vernier Tick Scale
       ctx.strokeStyle = 'rgba(92, 230, 216, 0.24)'; ctx.beginPath(); ctx.moveTo(214, 52); ctx.lineTo(214, 330); ctx.stroke();
@@ -494,35 +507,46 @@ export function createBridgeCockpitRig(renderer = null) {
       tex.needsUpdate = true;
     }
 
-    // MFD_R1: Survey Data TB Readout & Autonomous Drone Swarm Slots
+    // MFD_R1: Credits / Cargo / Survey TB & 3-Class Bandwidth Drone Slots
     {
       const { ctx, canvas, tex, btnLabels } = mfdR1;
-      const mult = sectorRuntime?.layout?.meta?.dataMultiplier || 1.0;
-      drawAvionicsBackdrop(ctx, canvas.width, canvas.height, 'SURVEY TELEMETRY', `${mult.toFixed(1)}× SEC`, btnLabels);
+      const eq = campaign.equippedDrones || [];
+      const bwUsed = campaign.usedBandwidth ? campaign.usedBandwidth() : 0;
+      const bwMax = spec.droneBandwidth || 50;
+      const cargoUsed = campaign.cargoUsedTons ? Math.round(campaign.cargoUsedTons()) : 0;
+      drawAvionicsBackdrop(ctx, canvas.width, canvas.height, 'CARGO · DRONE LINK', `${bwUsed}/${bwMax} Mb`, btnLabels);
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#8cb6c8'; ctx.font = '700 16px "Segoe UI", sans-serif';
-      ctx.fillText('ARCHIVED SURVEY TELEMETRY', 20, 72);
-      ctx.fillStyle = '#ffb347'; ctx.font = '900 58px "Segoe UI", sans-serif';
-      ctx.fillText(`${campaign.surveyDataTB.toLocaleString('en-US')} TB`, 20, 134);
+      ctx.fillStyle = '#8cb6c8'; ctx.font = '700 14px "Segoe UI", sans-serif';
+      ctx.fillText('CREDITS / SURVEY TELEMETRY', 20, 68);
+      ctx.fillStyle = '#ffd86b'; ctx.font = '900 36px "Segoe UI", sans-serif';
+      ctx.fillText(`${Math.round(campaign.creditsCR || 0).toLocaleString('en-US')} CR`, 20, 108);
+      ctx.fillStyle = '#5ce6d8'; ctx.font = '800 22px Consolas, monospace';
+      ctx.fillText(`${campaign.surveyDataTB.toLocaleString('en-US')} TB`, 260, 106);
+      ctx.fillStyle = '#d8eaf4'; ctx.font = '700 15px Consolas, monospace';
+      ctx.fillText(`HOLD: ${cargoUsed} / ${spec.cargoCapacity || 60} t`, 20, 136);
 
-      ctx.fillStyle = '#8cb6c8'; ctx.font = '700 15px "Segoe UI", sans-serif';
-      ctx.fillText(`AUTONOMOUS DRONE BAY [R] · ${droneBay.isDeployed ? 'DEPLOYED' : 'DOCKED'}`, 20, 172);
-      const maxD = spec.maxDrones + (campaign.upgrades.has('drone_overclock') ? 1 : 0);
-      for (let d = 0; d < 4; d++) {
-        const dx = 20 + d * 112, dy = 186, avail = d < maxD, live = avail && droneBay.isDeployed;
+      ctx.fillStyle = '#8cb6c8'; ctx.font = '700 14px "Segoe UI", sans-serif';
+      ctx.fillText(`DRONE BAY [R]/[G] · ${droneBay.isDeployed ? 'DEPLOYED' : 'STOWED'}`, 20, 168);
+      const maxSlots = spec.maxDrones || 5;
+      for (let d = 0; d < 5; d++) {
+        const dx = 18 + d * 95, dy = 182, slotItem = eq[d], avail = d < maxSlots;
+        const live = Boolean(slotItem && droneBay.isDeployed);
         ctx.fillStyle = live ? 'rgba(16, 56, 68, 0.88)' : 'rgba(10, 22, 32, 0.75)';
-        ctx.fillRect(dx, dy, 104, 74);
-        ctx.strokeStyle = live ? '#5ce6d8' : 'rgba(92, 230, 216, 0.22)';
-        ctx.strokeRect(dx, dy, 104, 74);
-        ctx.fillStyle = live ? '#5ce6d8' : '#648294';
-        ctx.font = '800 15px Consolas, monospace';
-        ctx.fillText(`DRN-0${d + 1}`, dx + 10, dy + 25);
-        ctx.fillStyle = live ? '#ffb347' : avail ? '#9ab6c8' : '#435866';
-        ctx.font = '700 14px "Segoe UI", sans-serif';
-        ctx.fillText(live ? 'LASER LOCK' : avail ? 'STANDBY' : 'LOCKED', dx + 10, dy + 54);
+        ctx.fillRect(dx, dy, 88, 76);
+        ctx.strokeStyle = live ? '#5ce6d8' : avail ? 'rgba(92, 230, 216, 0.28)' : 'rgba(80, 100, 115, 0.16)';
+        ctx.strokeRect(dx, dy, 88, 76);
+        const tag = slotItem ? slotItem.type.slice(0, 3).toUpperCase() : avail ? 'EMPTY' : 'LOCK';
+        ctx.fillStyle = slotItem ? '#5ce6d8' : '#587486';
+        ctx.font = '800 14px Consolas, monospace';
+        ctx.fillText(tag, dx + 8, dy + 24);
+        const hpPct = slotItem ? Math.round((slotItem.hp / Math.max(1, slotItem.maxHp)) * 100) : 0;
+        ctx.fillStyle = slotItem ? (hpPct < 40 ? '#ff6a52' : '#ffb347') : '#435866';
+        ctx.font = '700 13px Consolas, monospace';
+        ctx.fillText(slotItem ? `HP ${hpPct}%` : '--', dx + 8, dy + 52);
       }
-      ctx.fillStyle = '#d8eaf4'; ctx.font = '800 18px Consolas, monospace';
-      ctx.fillText(`EXPEDITION CYCLE ${campaign.cycle.toFixed(1)} · UPGRADES ${campaign.upgrades.size}/4`, 20, 298);
+      const lockTxt = droneBay.lockedLabel ? `TARGET: ${droneBay.lockedLabel}` : 'HOLD [G]+CLICK TARGET (<=450m)';
+      ctx.fillStyle = '#d8eaf4'; ctx.font = '700 15px Consolas, monospace';
+      ctx.fillText(lockTxt.slice(0, 38), 20, 294);
       drawSegmentedTickBar(ctx, 20, 310, 440, 10, (campaign.discoveredSiteIds.size / TOTAL_DISCOVERY_SITES) * 100, 15, '#5ce6d8', '#ffb347');
       tex.needsUpdate = true;
     }

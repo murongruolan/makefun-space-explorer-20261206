@@ -1,4 +1,4 @@
-// Hand-authored true HDR HalfFloatType 4-level 9-tap Gaussian Bloom + ACES Filmic + vignette + grain + sRGB postfx.
+// Hand-authored HDR HalfFloatType 4-level Gaussian Bloom + Depth-of-Field (Hangar Zoom Bokeh) + ACES Filmic + sRGB postfx.
 import * as THREE from 'three';
 
 const FULLSCREEN_VERT = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
@@ -11,16 +11,23 @@ export function createHdrPostPipeline(renderer) {
   quadMesh.frustumCulled = false;
   quadScene.add(quadMesh);
 
-  const mkRT = (w, h, withDepth = false) => new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), {
-    type: THREE.HalfFloatType,
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-    depthBuffer: withDepth,
-    stencilBuffer: false,
-  });
+  const mkRT = (w, h, withDepth = false) => {
+    const rt = new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: withDepth,
+      stencilBuffer: false,
+    });
+    if (withDepth) {
+      rt.depthTexture = new THREE.DepthTexture(Math.max(2, w), Math.max(2, h));
+      rt.depthTexture.type = THREE.UnsignedIntType;
+    }
+    return rt;
+  };
 
   let baseW = 1, baseH = 1, ssScale = 1.25;
-  let sceneRT = null;
+  let sceneRT = null, dofPingRT = null, dofBlurRT = null;
   const downRTs = [], pingRTs = [];
   const LEVELS = 4;
 
@@ -28,8 +35,15 @@ export function createHdrPostPipeline(renderer) {
     ssScale = dpr >= 1.5 ? 1.0 : 1.25;
     baseW = Math.max(2, Math.round(width * dpr * ssScale));
     baseH = Math.max(2, Math.round(height * dpr * ssScale));
+    sceneRT?.depthTexture?.dispose();
     sceneRT?.dispose();
     sceneRT = mkRT(baseW, baseH, true);
+
+    dofPingRT?.dispose();
+    dofBlurRT?.dispose();
+    dofPingRT = mkRT(Math.round(baseW * 0.5), Math.round(baseH * 0.5), false);
+    dofBlurRT = mkRT(Math.round(baseW * 0.5), Math.round(baseH * 0.5), false);
+
     for (let i = 0; i < LEVELS; i++) {
       downRTs[i]?.dispose();
       pingRTs[i]?.dispose();
@@ -39,7 +53,7 @@ export function createHdrPostPipeline(renderer) {
     }
   }
 
-  // Soft-knee luminance bright-pass threshold (> 1.0, knee 0.3)
+  // Soft-knee luminance bright-pass threshold (> 1.0, knee 0.32)
   const brightMat = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, toneMapped: false,
     uniforms: { uTex: { value: null }, uThreshold: { value: 1.0 }, uKnee: { value: 0.32 } },
@@ -72,29 +86,53 @@ export function createHdrPostPipeline(renderer) {
       }`,
   });
 
-  // Final HDR Composite: sceneHdr + multi-mip bloom -> ACES Filmic -> 14% Vignette -> Dither/Grain -> sRGB
+  // Final HDR Composite: sceneHdr (with Depth-of-Field far bokeh when zoomed in hangar) + Bloom -> ACES -> Vignette -> Grain -> sRGB
   const compositeMat = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, toneMapped: false,
     uniforms: {
       uScene: { value: null },
+      uDofBlur: { value: null },
+      uDepth: { value: null },
       uB0: { value: null }, uB1: { value: null }, uB2: { value: null }, uB3: { value: null },
       uBloomStrength: { value: 0.72 },
       uExposure: { value: 1.08 },
       uTime: { value: 0 },
+      uDofStrength: { value: 0.0 },
+      uFocusDist: { value: 16.0 },
+      uFocusRange: { value: 14.0 },
+      uCamNear: { value: 0.5 },
+      uCamFar: { value: 4500.0 },
     },
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: `
       varying vec2 vUv;
-      uniform sampler2D uScene, uB0, uB1, uB2, uB3;
+      uniform sampler2D uScene, uDofBlur, uDepth, uB0, uB1, uB2, uB3;
       uniform float uBloomStrength, uExposure, uTime;
+      uniform float uDofStrength, uFocusDist, uFocusRange, uCamNear, uCamFar;
+
       vec3 acesFilmic(vec3 x){
         return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
       }
       vec3 linearToSrgb(vec3 c){
         return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
       }
+      float linearizeDepth(float d) {
+        return (uCamNear * uCamFar) / max(1e-4, uCamFar - d * (uCamFar - uCamNear));
+      }
+
       void main(){
         vec3 hdr = max(vec3(0.0), texture2D(uScene, vUv).rgb);
+        if (uDofStrength > 0.005) {
+          float rawD = texture2D(uDepth, vUv).r;
+          float viewZ = linearizeDepth(rawD);
+          // Near ship & pad around uFocusDist stay tack-sharp; distant 100m hangar walls melt into soft bokeh!
+          float farCoc = smoothstep(uFocusDist + uFocusRange * 0.45, uFocusDist + uFocusRange * 2.6, viewZ);
+          float nearCoc = smoothstep(uFocusDist * 0.48, uFocusDist * 0.18, viewZ) * 0.65;
+          float coc = clamp(max(farCoc, nearCoc) * uDofStrength, 0.0, 1.0);
+          vec3 blurred = max(vec3(0.0), texture2D(uDofBlur, vUv).rgb);
+          hdr = mix(hdr, blurred, coc);
+        }
+
         vec3 bloom = texture2D(uB0, vUv).rgb * 0.32
                    + texture2D(uB1, vUv).rgb * 0.30
                    + texture2D(uB2, vUv).rgb * 0.22
@@ -115,21 +153,51 @@ export function createHdrPostPipeline(renderer) {
     setSize(width, height) {
       allocateTargets(width, height, Math.min(window.devicePixelRatio || 1, 2));
     },
-    render(skyLayer, mainScene, mainCamera, elapsed = 0, cockpitRig = null) {
-      // CRITICAL: keep NoToneMapping during sceneRT rendering so HDR > 1.0 values survive into Bloom!
+    render(skyLayer, mainScene, mainCamera, elapsed = 0, cockpitRig = null, dofOpts = null) {
       renderer.toneMapping = THREE.NoToneMapping;
 
       renderer.setRenderTarget(sceneRT);
       renderer.autoClear = true;
-      renderer.render(skyLayer.skyScene, skyLayer.skyCamera);
-
-      renderer.autoClear = false;
-      renderer.clearDepth();
+      if (skyLayer && !dofOpts?.skipSky) {
+        renderer.render(skyLayer.skyScene, skyLayer.skyCamera);
+        renderer.autoClear = false;
+        renderer.clearDepth();
+      }
       renderer.render(mainScene, mainCamera);
 
-      if (cockpitRig && cockpitRig.isActive) {
+      if (cockpitRig && cockpitRig.isActive && !dofOpts?.skipSky) {
+        renderer.autoClear = false;
         renderer.clearDepth();
         renderer.render(cockpitRig.scene, cockpitRig.camera);
+      }
+
+      // Optional Hangar Depth-of-Field Color Bokeh Pass (2-iteration separable blur for creamy far-wall bokeh)
+      const dofStrength = dofOpts?.dofStrength || 0.0;
+      if (dofStrength > 0.005) {
+        quadMesh.material = blurMat;
+        const dw = dofBlurRT.width, dh = dofBlurRT.height;
+        const spread = 1.15 + dofStrength * 1.65;
+
+        blurMat.uniforms.uTex.value = sceneRT.texture;
+        blurMat.uniforms.uStep.value.set(spread / dw, 0);
+        renderer.setRenderTarget(dofPingRT);
+        renderer.render(quadScene, quadCam);
+
+        blurMat.uniforms.uTex.value = dofPingRT.texture;
+        blurMat.uniforms.uStep.value.set(0, spread / dh);
+        renderer.setRenderTarget(dofBlurRT);
+        renderer.render(quadScene, quadCam);
+
+        // Second pass for smooth artifact-free lens bokeh
+        blurMat.uniforms.uTex.value = dofBlurRT.texture;
+        blurMat.uniforms.uStep.value.set((spread * 1.45) / dw, 0);
+        renderer.setRenderTarget(dofPingRT);
+        renderer.render(quadScene, quadCam);
+
+        blurMat.uniforms.uTex.value = dofPingRT.texture;
+        blurMat.uniforms.uStep.value.set(0, (spread * 1.45) / dh);
+        renderer.setRenderTarget(dofBlurRT);
+        renderer.render(quadScene, quadCam);
       }
 
       // Pass 1: Extract HDR > 1.0 into downRTs[0]
@@ -155,14 +223,21 @@ export function createHdrPostPipeline(renderer) {
         renderer.render(quadScene, quadCam);
       }
 
-      // Pass 3: Final HDR + Bloom + ACES + Vignette + Grain + sRGB to screen
+      // Pass 3: Final HDR + DOF + Bloom + ACES + Vignette + Grain + sRGB
       quadMesh.material = compositeMat;
       compositeMat.uniforms.uScene.value = sceneRT.texture;
+      compositeMat.uniforms.uDofBlur.value = dofBlurRT.texture;
+      compositeMat.uniforms.uDepth.value = sceneRT.depthTexture;
       compositeMat.uniforms.uB0.value = downRTs[0].texture;
       compositeMat.uniforms.uB1.value = downRTs[1].texture;
       compositeMat.uniforms.uB2.value = downRTs[2].texture;
       compositeMat.uniforms.uB3.value = downRTs[3].texture;
       compositeMat.uniforms.uTime.value = elapsed;
+      compositeMat.uniforms.uDofStrength.value = dofStrength;
+      compositeMat.uniforms.uFocusDist.value = dofOpts?.focusDist || 16.0;
+      compositeMat.uniforms.uFocusRange.value = dofOpts?.focusRange || 14.0;
+      compositeMat.uniforms.uCamNear.value = mainCamera.near;
+      compositeMat.uniforms.uCamFar.value = mainCamera.far;
 
       renderer.setRenderTarget(null);
       renderer.autoClear = true;

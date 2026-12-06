@@ -216,7 +216,7 @@ export function buildMeridianArkStation(stationSpec) {
   }
 
   return {
-    root, data: stationSpec,
+    root, dockBayGroup, data: stationSpec,
     update(dt, elapsed) {
       for (const w of wheels) w.group.rotation.y += w.speed * dt;
       shieldUniforms.uTime.value = elapsed;

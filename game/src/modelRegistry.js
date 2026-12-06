@@ -6,10 +6,17 @@ export const MODEL_REGISTRY = {
   ship_swiftwing: { source: 'glb', glbUrl: './assets/models/ship_swiftwing.glb', targetLength: 6.6 },
   ship_astraea: { source: 'glb', glbUrl: './assets/models/ship_astraea.glb', targetLength: 7.4 },
   ship_heliopause: { source: 'glb', glbUrl: './assets/models/ship_heliopause.glb', targetLength: 8.4 },
+  ship_miner: { source: 'procedural', glbUrl: './assets/models/ship_miner.glb', targetLength: 7.8 },
   stargate: { source: 'glb', glbUrl: './assets/models/stargate.glb', targetLength: 259.85 },
   station_ark: { source: 'glb', glbUrl: './assets/models/station_ark.glb', targetLength: 410.0 },
-  relay_satellite: { source: 'procedural', glbUrl: './assets/models/relay_satellite.glb', targetLength: 18.0 },
+  station_hangar: { source: 'procedural', glbUrl: './assets/models/station_hangar.glb', targetLength: 260.0 },
   cockpit_interior: { source: 'glb', glbUrl: './assets/models/cockpit_interior.glb', targetLength: 0 },
+  drone_mining: { source: 'procedural', glbUrl: './assets/models/drone_mining.glb', targetLength: 1.85 },
+  drone_combat: { source: 'procedural', glbUrl: './assets/models/drone_combat.glb', targetLength: 1.75 },
+  drone_repair: { source: 'procedural', glbUrl: './assets/models/drone_repair.glb', targetLength: 1.65 },
+  asteroid_ore: { source: 'procedural', glbUrl: './assets/models/asteroid_ore.glb', targetLength: 28.0 },
+  enemy_raider: { source: 'procedural', glbUrl: './assets/models/enemy_raider.glb', targetLength: 6.8 },
+  relay_satellite: { source: 'procedural', glbUrl: './assets/models/relay_satellite.glb', targetLength: 18.0 },
 };
 
 const loadedTemplates = new Map();

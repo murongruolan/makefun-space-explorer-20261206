@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createSeededRng, fbmNoise2D } from './rng.js';
 import { createRadialGlowSprite } from './shipMesh.js';
 import { createRealisticPlanetAssembly } from './render/planetShader.js';
+import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
 
 function createSlingshotCorridorRing(slingshotRadius, tintHex = 0x56eeff) {
   const pts = [];
@@ -286,6 +287,211 @@ export function buildHazardFieldMesh(hazardSpec) {
       const dist = shipPos ? shipPos.distanceTo(root.position) : 99999;
       const near = dist < hazardSpec.radius * 1.5 ? (1.0 - dist / (hazardSpec.radius * 1.5)) * 0.12 : 0;
       mat.opacity = 0.025 + near + 0.015 * Math.sin(elapsed * 2.8);
+    },
+  };
+}
+
+// Rich Asteroid Ore Belt Cluster: multiple large mineable ore boulders + InstancedMesh companion rocklet cloud
+export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
+  const root = new THREE.Group();
+  let seedVal = globalSeed;
+  for (let i = 0; i < beltSpec.id.length; i++) seedVal = (seedVal * 33 + beltSpec.id.charCodeAt(i)) >>> 0;
+  const rng = createSeededRng(seedVal);
+
+  const oreCol = new THREE.Color(beltSpec.color || 0x56ecff);
+  const isWarm = beltSpec.oreId === 'amber_ore';
+  const isViolet = beltSpec.oreId === 'amethyst_ore';
+
+  // 1. Companion floating rocklets rendered via single InstancedMesh (rich asteroid belt atmosphere)
+  const count = beltSpec.rockletCount || 52;
+  const rockletGeo = buildCraggyAsteroidGeo(1.0, seedVal ^ 0x13579bdf);
+  const rockletMat = new THREE.MeshStandardMaterial({
+    color: isWarm ? 0x523e32 : isViolet ? 0x3e3552 : 0x3d4c5c,
+    vertexColors: true,
+    bumpMap: getRockBumpTexture(),
+    bumpScale: 0.32,
+    roughness: 0.85,
+    metalness: 0.16,
+  });
+  const instMesh = new THREE.InstancedMesh(rockletGeo, rockletMat, count);
+  instMesh.position.fromArray(beltSpec.position);
+  const rockletStates = [];
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + rng.range(-0.2, 0.2);
+    const rad = rng.range(16, 108);
+    const yOff = rng.range(-24, 24);
+    const sc = rng.range(0.85, 3.8);
+    const st = {
+      ang,
+      rad,
+      yOff,
+      sc: [sc * rng.range(0.8, 1.25), sc * rng.range(0.7, 1.15), sc * rng.range(0.8, 1.3)],
+      orbitSpd: rng.range(-0.025, 0.025),
+      rx: rng.range(0, 6.28),
+      ry: rng.range(0, 6.28),
+      spinX: rng.range(-0.28, 0.28),
+      spinY: rng.range(-0.32, 0.32),
+    };
+    rockletStates.push(st);
+    dummy.position.set(Math.cos(ang) * rad, yOff, Math.sin(ang) * rad * 0.82);
+    dummy.rotation.set(st.rx, st.ry, 0);
+    dummy.scale.fromArray(st.sc);
+    dummy.updateMatrix();
+    instMesh.setMatrixAt(i, dummy.matrix);
+  }
+  instMesh.instanceMatrix.needsUpdate = true;
+  root.add(instMesh);
+
+  // 2. Large Mineable Ore Boulders (with asteroid_ore .glb hot-swap support + glowing crystal veins + molten crater decal)
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: isWarm ? 0x4a372c : isViolet ? 0x392f4a : 0x354454,
+    vertexColors: true,
+    bumpMap: getRockBumpTexture(),
+    bumpScale: 0.52,
+    roughness: 0.84,
+    metalness: 0.18,
+  });
+  const seamMat = new THREE.MeshStandardMaterial({
+    color: oreCol.clone().lerp(new THREE.Color(0xffffff), 0.28),
+    emissive: oreCol,
+    emissiveIntensity: 1.75,
+    roughness: 0.16,
+    metalness: 0.20,
+    transparent: true,
+    opacity: 0.92,
+    flatShading: true,
+  });
+
+  const mineableRocks = [];
+  for (let rIdx = 0; rIdx < beltSpec.rocks.length; rIdx++) {
+    const rSpec = beltSpec.rocks[rIdx];
+    const rGroup = new THREE.Group();
+    rGroup.position.fromArray(rSpec.position);
+
+    const visualBody = new THREE.Group();
+    const glbClone = MODEL_REGISTRY.asteroid_ore?.source === 'glb' ? getRegisteredGlbClone('asteroid_ore') : null;
+    let mainBoulderMesh = null;
+    if (glbClone) {
+      glbClone.scale.multiplyScalar(rSpec.radius / 9.0);
+      visualBody.add(glbClone);
+      glbClone.traverse((c) => { if (c.isMesh && !mainBoulderMesh) mainBoulderMesh = c; });
+    } else {
+      mainBoulderMesh = new THREE.Mesh(buildCraggyAsteroidGeo(rSpec.radius, seedVal + (rIdx + 1) * 997), rockMat);
+      visualBody.add(mainBoulderMesh);
+      // Embedded high-purity crystalline ore seams protruding from rock crevices
+      for (let k = 0; k < 8; k++) {
+        const theta = (k / 8) * Math.PI * 2 + rng.range(-0.25, 0.25);
+        const phi = rng.range(-0.65, 0.75);
+        const h = rng.range(rSpec.radius * 0.34, rSpec.radius * 0.62);
+        const crystal = new THREE.Mesh(buildPointedCrystalGeo(h * 0.18, h), seamMat);
+        const nx = Math.cos(theta) * Math.cos(phi), ny = Math.sin(phi), nz = Math.sin(theta) * Math.cos(phi);
+        crystal.position.set(nx * rSpec.radius * 0.64, ny * rSpec.radius * 0.64, nz * rSpec.radius * 0.64);
+        crystal.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, ny, nz).normalize());
+        visualBody.add(crystal);
+      }
+    }
+    const coreGlow = createRadialGlowSprite(beltSpec.color, rSpec.radius * 1.45, rSpec.radius * 1.45, 0.28);
+    visualBody.add(coreGlow);
+    rGroup.add(visualBody);
+
+    // Incandescent orange-white molten crater spot when struck by Excavator mining laser
+    const moltenSpot = new THREE.Group();
+    const craterDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(2.3, 18),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 1.55, 0.32), transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    const craterCore = new THREE.Mesh(
+      new THREE.CircleGeometry(1.05, 14),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 3.6, 2.2), transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    craterCore.position.z = 0.03;
+    const heatHalo = createRadialGlowSprite(0xff8c2b, 7.2, 7.2, 0.78);
+    heatHalo.material.toneMapped = false;
+    moltenSpot.add(craterDisc, craterCore, heatHalo);
+    moltenSpot.visible = false;
+    rGroup.add(moltenSpot);
+
+    root.add(rGroup);
+
+    const spinVec = [rng.range(-0.06, 0.06), rng.range(-0.09, 0.09), rng.range(-0.04, 0.04)];
+    let moltenHeat = 0;
+
+    const rockObj = {
+      id: rSpec.id,
+      beltId: beltSpec.id,
+      name: rSpec.name,
+      oreId: rSpec.oreId,
+      oreName: rSpec.oreName,
+      shortName: rSpec.shortName,
+      unitPrice: rSpec.unitPrice,
+      color: beltSpec.color,
+      root: rGroup,
+      visualBody,
+      colliderMesh: mainBoulderMesh || visualBody,
+      radius: rSpec.radius,
+      maxTons: rSpec.maxTons,
+      remainingTons: rSpec.remainingTons,
+      depleted: false,
+      setMoltenHit(worldHitPos, worldNormal, dt) {
+        moltenHeat = Math.min(1.0, moltenHeat + dt * 5.5);
+        moltenSpot.visible = true;
+        rGroup.updateMatrixWorld(true);
+        const localPos = rGroup.worldToLocal(worldHitPos.clone());
+        moltenSpot.position.copy(localPos);
+        const targetWorld = worldHitPos.clone().add(worldNormal);
+        moltenSpot.lookAt(targetWorld);
+      },
+      update(dt, elapsed) {
+        if (this.depleted) {
+          rGroup.visible = false;
+          return;
+        }
+        visualBody.rotation.x += spinVec[0] * dt;
+        visualBody.rotation.y += spinVec[1] * dt;
+        visualBody.rotation.z += spinVec[2] * dt;
+        const frac = Math.max(0, this.remainingTons / Math.max(1, this.maxTons));
+        visualBody.scale.setScalar(0.68 + 0.32 * frac);
+        if (moltenHeat > 0) {
+          moltenHeat = Math.max(0, moltenHeat - dt * 1.85);
+          moltenSpot.visible = moltenHeat > 0.02;
+          const flick = 0.88 + 0.16 * Math.sin(elapsed * 46.0);
+          moltenSpot.scale.setScalar((0.65 + 0.55 * moltenHeat) * flick);
+          craterDisc.material.opacity = 0.88 * moltenHeat;
+          craterCore.material.opacity = 0.95 * moltenHeat;
+          heatHalo.material.opacity = 0.72 * moltenHeat;
+        }
+      },
+    };
+    if (mainBoulderMesh) mainBoulderMesh.userData.mineableRock = rockObj;
+    visualBody.userData.mineableRock = rockObj;
+    mineableRocks.push(rockObj);
+  }
+
+  let instUpdateAcc = 0;
+  return {
+    root,
+    data: beltSpec,
+    rocks: mineableRocks,
+    update(dt, elapsed) {
+      for (const rk of mineableRocks) rk.update(dt, elapsed);
+      instUpdateAcc += dt;
+      if (instUpdateAcc >= 0.033) {
+        const stepDt = instUpdateAcc;
+        instUpdateAcc = 0;
+        for (let i = 0; i < count; i++) {
+          const st = rockletStates[i];
+          st.ang += st.orbitSpd * stepDt;
+          st.rx += st.spinX * stepDt;
+          st.ry += st.spinY * stepDt;
+          dummy.position.set(Math.cos(st.ang) * st.rad, st.yOff, Math.sin(st.ang) * st.rad * 0.82);
+          dummy.rotation.set(st.rx, st.ry, 0);
+          dummy.scale.fromArray(st.sc);
+          dummy.updateMatrix();
+          instMesh.setMatrixAt(i, dummy.matrix);
+        }
+        instMesh.instanceMatrix.needsUpdate = true;
+      }
     },
   };
 }

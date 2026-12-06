@@ -370,11 +370,68 @@ export function buildHeavyDroneCarrier(spec, suite) {
   return { hullGroup: group, spinParts, engineSockets, rcsSockets, navL, navR, nosePos: [0.046 * L, 0.125 * L, 0.10 * L] };
 }
 
-export function createPlayableShipAssembly(shipId = 'astraea') {
-  const spec = PLAYABLE_SHIPS[shipId] || PLAYABLE_SHIPS.astraea;
-  const regKey = `ship_${spec.id}`;
+// 4. ESV Excavator — Heavy Twin-Jaw Industrial Mining Barge (0 CR, Twin Blue Particle Emitter Jaws + 4 Ore Silos)
+export function buildMiningExcavatorBarge(spec, suite) {
+  const L = spec.length, group = new THREE.Group(), spinParts = [], engineSockets = [], rcsSockets = [];
+  const emitterMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 1.95, 3.4), toneMapped: false });
+
+  // Heavy industrial dorsal girder spine & raised aft bridge cab
+  addM(group, new THREE.BoxGeometry(0.145 * L, 0.095 * L, 0.78 * L), suite.material, 0, 0.006 * L, 0.06 * L);
+  addM(group, new THREE.BoxGeometry(0.105 * L, 0.072 * L, 0.22 * L), suite.material, 0, 0.082 * L, 0.16 * L);
+  addM(group, new THREE.BoxGeometry(0.088 * L, 0.024 * L, 0.09 * L), suite.canopyMat, 0, 0.104 * L, 0.06 * L);
+
+  // Twin forward heavy excavator mandibles + dual blue particle beam lenses
+  for (const side of [-1, 1]) {
+    addM(group, new THREE.BoxGeometry(0.056 * L, 0.068 * L, 0.34 * L), suite.trimMat, side * 0.098 * L, -0.008 * L, -0.32 * L);
+    addM(group, new THREE.BoxGeometry(0.060 * L, 0.020 * L, 0.26 * L), suite.accentMat, side * 0.098 * L, 0.032 * L, -0.30 * L);
+    addM(group, cylZ(0.018 * L, 0.024 * L, 0.08 * L, 10), suite.trimMat, side * 0.092 * L, -0.008 * L, -0.49 * L);
+    addM(group, new THREE.SphereGeometry(0.016 * L, 10, 8), emitterMat, side * 0.092 * L, -0.008 * L, -0.52 * L);
+
+    // Dual cylindrical pressurized ore silos per flank (4 total) + industrial gantry cage
+    for (const sz of [-0.05 * L, 0.20 * L]) {
+      addM(group, cylZ(0.052 * L, 0.052 * L, 0.21 * L, 14), suite.material, side * 0.138 * L, -0.010 * L, sz);
+      addM(group, cylZ(0.054 * L, 0.054 * L, 0.024 * L, 14), suite.accentMat, side * 0.138 * L, -0.010 * L, sz);
+    }
+    addM(group, new THREE.BoxGeometry(0.014 * L, 0.016 * L, 0.56 * L), suite.trimMat, side * 0.192 * L, -0.010 * L, 0.07 * L);
+    rcsSockets.push({ pos: [side * 0.19 * L, 0.02 * L, -0.24 * L], dir: [side, 0, -0.25], side }, { pos: [side * 0.19 * L, -0.01 * L, 0.32 * L], dir: [side, 0, 0.25], side });
+  }
+
+  // Rotating ventral ore-crusher intake auger drum between the jaws
+  const auger = new THREE.Group();
+  auger.position.set(0, -0.022 * L, -0.26 * L);
+  addM(auger, new THREE.CylinderGeometry(0.032 * L, 0.032 * L, 0.11 * L, 8), suite.accentMat).rotation.z = Math.PI / 2;
+  group.add(auger);
+  spinParts.push({ mesh: auger, axis: 'x', baseSpeed: 1.8, scanBoost: 3.0 });
+
+  // Quad wide-bell industrial fusion nozzles at +0.47L
+  addM(group, new THREE.BoxGeometry(0.22 * L, 0.105 * L, 0.08 * L), suite.trimMat, 0, -0.004 * L, 0.45 * L);
+  for (const nx of [-0.074 * L, -0.025 * L, 0.025 * L, 0.074 * L]) {
+    const nr = 0.021 * L;
+    addM(group, cylZ(nr * 1.2, nr * 0.9, 0.065 * L, 12, true), suite.trimMat, nx, -0.004 * L, 0.485 * L);
+    engineSockets.push({ position: new THREE.Vector3(nx, -0.004 * L, 0.512 * L), radius: nr });
+  }
+
+  addGreebles(group, [
+    { x: 0, y: 0.056 * L, z: 0.04 * L, wx: 0.12 * L, wy: 0.016 * L, wz: 0.68 * L, s: 0.015 * L, count: 120 },
+    { x: -0.135 * L, y: 0.042 * L, z: 0.06 * L, wx: 0.05 * L, wy: 0.02 * L, wz: 0.48 * L, s: 0.014 * L, count: 65 },
+    { x: 0.135 * L, y: 0.042 * L, z: 0.06 * L, wx: 0.05 * L, wy: 0.02 * L, wz: 0.48 * L, s: 0.014 * L, count: 65 },
+  ], suite, 4404);
+
+  const navL = [-0.195 * L, -0.01 * L, 0.06 * L], navR = [0.195 * L, -0.01 * L, 0.06 * L];
+  addNavLights(group, navL, navR);
+  return {
+    hullGroup: group, spinParts, engineSockets, rcsSockets, navL, navR,
+    nosePos: [0, 0.11 * L, -0.05 * L],
+    miningMuzzles: [[-0.092 * L, -0.008 * L, -0.52 * L], [0.092 * L, -0.008 * L, -0.52 * L]],
+  };
+}
+
+export function createPlayableShipAssembly(shipId = 'swiftwing') {
+  const spec = PLAYABLE_SHIPS[shipId] || PLAYABLE_SHIPS.swiftwing;
+  const regKey = spec.id === 'excavator' ? 'ship_miner' : `ship_${spec.id}`;
   const cockpitCamPos = spec.id === 'astraea' ? [-0.52, 1.38, 1.05]
     : spec.id === 'heliopause' ? [-0.12, 0.96, -1.15]
+    : spec.id === 'excavator' ? [0.0, 1.02, -0.35]
     : [0.0, 0.68, -0.45];
   const glbClone = MODEL_REGISTRY[regKey]?.source === 'glb' ? getRegisteredGlbClone(regKey) : null;
   if (glbClone) {
@@ -400,6 +457,7 @@ export function createPlayableShipAssembly(shipId = 'astraea') {
 
   const suite = bakeHardSurfacePbrSuite(spec.id, spec.palette, spec.hullCode);
   const built = spec.id === 'swiftwing' ? buildForwardSweptInterceptor(spec, suite)
+    : spec.id === 'excavator' ? buildMiningExcavatorBarge(spec, suite)
     : spec.id === 'heliopause' ? buildHeavyDroneCarrier(spec, suite)
     : buildRingSurveyorFrigate(spec, suite);
   const root = new THREE.Group();

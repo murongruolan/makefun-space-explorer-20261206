@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HELIOPAUSE: THE THREE GATES — Deep-Space Survey &amp; Stargate Expedition</title>
+  <title>HELIOPAUSE: THE THREE GATES — Deep-Space Survey, Mining &amp; Tactical Expedition</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
@@ -11,76 +11,182 @@
 <body>
   <div id="webgl-root" aria-label="3D Space Exploration Viewport"></div>
   <div id="warp-flash" class="warp-flash"></div>
+  <div id="screen-fade" class="screen-fade"></div>
   <div id="floating-callouts" class="floating-callouts"></div>
+  <div id="top-guidance-banner" class="top-guidance-banner hidden"></div>
+  <div id="cutscene-skip-hint" class="cutscene-skip-hint hidden">[长按 SPACE 跳过动画]</div>
+  <div id="toast-stack" class="toast-stack"></div>
 
   <div id="hud-overlay" class="hud-overlay">
     <div id="flight-cursor" class="flight-cursor hidden"></div>
+    <div id="drone-aim-cursor" class="drone-aim-cursor hidden"><span>G · TARGET</span></div>
+
     <section id="hud-vessel-panel" class="hud-card hud-top-left">
-      <div class="vessel-header"><span id="hud-ship-name" class="vessel-name">ESV ASTRAEA</span><span id="hud-ship-role" class="vessel-role">RING-SURVEYOR</span></div>
-      <div class="bar-group"><div class="bar-label-row"><span>DEUTERIUM FUEL</span><span id="hud-fuel-text" class="bar-value">100% · +0.0/s</span></div><div class="bar-track"><div id="hud-fuel-fill" class="bar-fill fill-fuel"></div></div></div>
-      <div class="bar-group"><div class="bar-label-row"><span>HULL &amp; THERMAL SHIELD</span><span id="hud-hull-text" class="bar-value">100% · NOMINAL</span></div><div class="bar-track"><div id="hud-hull-fill" class="bar-fill fill-hull"></div></div></div>
-      <div class="stats-grid">
-        <div class="stat-box"><span class="stat-label">SURVEY DATA</span><span id="hud-data-value" class="stat-num accent-gold">240 TB</span></div>
-        <div class="stat-box"><span class="stat-label">EXPEDITION</span><span id="hud-cycle-value" class="stat-num">CYCLE 1.0</span></div>
+      <div class="vessel-header">
+        <span id="hud-ship-name" class="vessel-name">ESV SWIFTWING</span>
+        <span id="hud-ship-role" class="vessel-role">RECON INTERCEPTOR</span>
       </div>
-      <div id="hud-status-pills" class="status-pills"><span id="pill-drones" class="pill pill-dim">DRONES STANDBY [R]</span><span id="pill-drift" class="pill pill-dim">NEWTONIAN THRUST</span><span id="pill-slingshot" class="pill pill-hidden">SLINGSHOT ×1.0</span></div>
+      <div class="bar-group">
+        <div class="bar-label-row"><span>SHIELD · HEX BARRIER</span><span id="hud-shield-text" class="bar-value accent-gold">100%</span></div>
+        <div class="bar-track"><div id="hud-shield-fill" class="bar-fill fill-shield"></div></div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-label-row"><span>ARMOR INTEGRITY</span><span id="hud-hull-text" class="bar-value">100% · NOMINAL</span></div>
+        <div class="bar-track"><div id="hud-hull-fill" class="bar-fill fill-hull"></div></div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-label-row"><span>DEUTERIUM FUEL</span><span id="hud-fuel-text" class="bar-value">100% · +0.0/s</span></div>
+        <div class="bar-track"><div id="hud-fuel-fill" class="bar-fill fill-fuel"></div></div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box"><span class="stat-label">CREDITS</span><span id="hud-cr-value" class="stat-num accent-gold">160 CR</span></div>
+        <div class="stat-box"><span class="stat-label">SURVEY DATA</span><span id="hud-data-value" class="stat-num accent-cyan">120 TB</span></div>
+        <div class="stat-box"><span class="stat-label">CARGO HOLD</span><span id="hud-cargo-value" class="stat-num">0 / 48 t</span></div>
+        <div class="stat-box"><span class="stat-label">BANDWIDTH</span><span id="hud-bw-value" class="stat-num">65 / 70 Mb</span></div>
+      </div>
+      <div id="hud-status-pills" class="status-pills">
+        <span id="pill-drones" class="pill pill-dim">DRONES STANDBY [R]</span>
+        <span id="pill-drift" class="pill pill-dim">NEWTONIAN INERTIA</span>
+        <span id="pill-slingshot" class="pill pill-hidden">SLINGSHOT ×1.0</span>
+      </div>
     </section>
+
+    <section id="hud-drone-panel" class="hud-card hud-drone-mini">
+      <div class="drone-mini-row">
+        <span class="drone-mini-title">DRONE LINK [R / G+LMB]</span>
+        <span id="hud-drone-count" class="accent-cyan">0 / 4 ACTIVE</span>
+      </div>
+      <div id="hud-drone-target" class="drone-mini-target">STANDBY · PRESS [R] TO DEPLOY</div>
+    </section>
+
     <section id="hud-radar-panel" class="hud-card hud-top-right">
-      <div class="radar-header"><span id="hud-sector-name" class="sector-title">SECTOR I · CRYO-VEIL REACH</span><span id="hud-sector-mult" class="sector-mult">1.0× DATA</span></div>
+      <div class="radar-header">
+        <span id="hud-sector-name" class="sector-title">SECTOR I · CRYO-VEIL SANCTUARY</span>
+        <span id="hud-sector-mult" class="sector-mult">1.0× DATA</span>
+      </div>
       <div class="radar-wrap"><canvas id="radar-canvas" width="144" height="144"></canvas></div>
-      <div id="hud-waypoint-info" class="radar-footer">GATE ALPHA: SCAN 2 RELAYS</div>
+      <div id="hud-waypoint-info" class="radar-footer">GATE ALPHA: REPAIR RELAY</div>
     </section>
+
     <section id="hud-log-panel" class="hud-card hud-bottom-right">
       <div class="log-header"><span>DISCOVERY LOG</span><span id="hud-log-count" class="log-count">1 / 15 SITES</span></div>
       <ul id="discovery-list" class="discovery-list"></ul>
     </section>
+
     <section id="hud-flight-bar" class="hud-bottom-center">
       <div id="context-prompt" class="context-prompt hidden">[F] DOCK AT THE MERIDIAN ARK</div>
       <div class="flight-readout">
         <div class="speed-cluster"><span id="hud-speed-value" class="speed-num">0</span><span class="speed-unit">m/s</span></div>
-        <div class="phase-cluster"><div class="phase-top"><span id="hud-phase-label">PHASE CAP</span><span id="hud-phase-pct">100%</span></div><div class="phase-track"><div id="hud-phase-fill" class="phase-fill"></div></div></div>
-        <div class="throttle-cluster"><span id="hud-throttle-label">THR 0%</span><span id="hud-target-readout" class="target-readout">NO LOCK · PRESS [SPACE] TO PULSE SCAN</span></div>
+        <div class="phase-cluster">
+          <div class="phase-top"><span id="hud-phase-label">PHASE CAP</span><span id="hud-phase-pct">100%</span></div>
+          <div class="phase-track"><div id="hud-phase-fill" class="phase-fill"></div></div>
+        </div>
+        <div class="throttle-cluster">
+          <span id="hud-throttle-label">THR 0%</span>
+          <span id="hud-target-readout" class="target-readout">LMB FIRE/MINE · [G]+CLICK DRONE TARGET</span>
+        </div>
       </div>
-      <div class="controls-strip"><span><b>W/S</b> Thrust</span><span><b>A/D</b> Yaw</span><span><b>Q/E</b> Pitch</span><span><b>B</b> Overdrive</span><span><b>SHIFT</b> Boost</span><span><b>C</b> Drift</span><span><b>T</b> Compass</span><span><b>V</b> View</span><span><b>SPACE</b> Scan</span><span><b>R</b> Drones</span><span><b>F</b> Action</span><span><b>M</b> Chart</span><span><b>H</b> Briefing</span></div>
+      <div class="controls-strip">
+        <span><b>W/S</b> Thrust</span><span><b>Mouse</b> 1:1 Aim</span><span><b>Wheel</b> Zoom</span><span><b>LMB</b> Weapon/Mine</span><span><b>R</b> Drones</span><span><b>G+Click</b> Assign</span><span><b>B</b> Overdrive</span><span><b>C</b> Drift</span><span><b>V</b> Bridge</span><span><b>F</b> Dock/Gate</span><span><b>M</b> 3D Chart</span><span><b>H</b> Help</span>
+      </div>
     </section>
+  </div>
+
+  <!-- 3D Station Hangar UI: Right Service Sidebar + 3-Column Circular Tactical Fitting Overlay -->
+  <div id="station-modal" class="station-ui-layer hidden">
+    <aside id="station-sidebar" class="station-sidebar">
+      <div class="station-head">
+        <div>
+          <div class="modal-kicker">THE MERIDIAN ARK · 3D HANGAR BAY</div>
+          <h2 class="station-title">空间站港务中枢</h2>
+        </div>
+        <button id="btn-undock" class="btn-undock">[UNDOCK / 离站]</button>
+      </div>
+      <div class="station-wallet-bar">
+        <span><b id="st-cr-val" class="accent-gold">160 CR</b></span>
+        <span><b id="st-tb-val" class="accent-cyan">120 TB</b></span>
+        <span id="st-cargo-val">HOLD 0/48t</span>
+      </div>
+      <div class="station-tabs">
+        <button class="st-tab active" data-tab="hangar">舰船 Hangar</button>
+        <button class="st-tab" data-tab="market">交易 Market</button>
+        <button class="st-tab" data-tab="fitting">装配 Fitting</button>
+        <button class="st-tab" data-tab="tech">科研 Tech</button>
+      </div>
+      <div id="station-tab-body" class="station-tab-body"></div>
+      <div class="station-hint-foot">拖拽旋转悬空飞船 · 滚轮缩放体验百米机库动态景深 (DOF)</div>
+    </aside>
+
+    <!-- 3-Column Circular Ring 3D Fitting Window (visible when Fitting tab is selected) -->
+    <div id="fitting-overlay" class="fitting-overlay hidden">
+      <div id="fitting-warehouse-col" class="fitting-col fitting-left">
+        <div class="fitting-col-head">
+          <span>空间站无人机仓库 · WAREHOUSE</span>
+          <span id="fit-warehouse-count" class="accent-cyan">2 UNITS</span>
+        </div>
+        <div class="fitting-subhint">拖拽至中央战术环或点击「装配」安装</div>
+        <div id="fitting-warehouse-list" class="fitting-drone-list"></div>
+      </div>
+
+      <div id="fitting-ring-dropzone" class="fitting-center-ring">
+        <canvas id="fitting-ring-canvas" width="400" height="400"></canvas>
+        <div id="fitting-slot-nodes" class="fitting-slot-nodes"></div>
+        <div class="fitting-ring-caption">拖拽装配 / 卸下无人机 · 实时 3D 舰体预览</div>
+      </div>
+
+      <div class="fitting-col fitting-right-stats">
+        <div class="fitting-top-bar">
+          <div class="station-tabs fitting-tabs-mirror">
+            <button class="st-tab" data-tab="hangar">舰船</button>
+            <button class="st-tab" data-tab="market">交易</button>
+            <button class="st-tab active" data-tab="fitting">装配</button>
+            <button class="st-tab" data-tab="tech">科研</button>
+          </div>
+          <button id="btn-undock-fit" class="btn-undock">[离站]</button>
+        </div>
+        <div id="fitting-stats-body" class="fitting-stats-body"></div>
+      </div>
+    </div>
   </div>
 
   <div id="briefing-modal" class="briefing-backdrop hidden">
     <div class="briefing-dialog">
       <div class="modal-top">
         <div>
-          <div class="modal-kicker">DEEP-SPACE ASTROMETRIC SURVEY COMMAND · VESSEL FLIGHT MANUAL</div>
+          <div class="modal-kicker">DEEP-SPACE ASTROMETRIC &amp; INDUSTRIAL COMMAND · V3.0</div>
           <h2 class="modal-title">HELIOPAUSE: THE THREE GATES — EXPEDITION BRIEFING</h2>
         </div>
         <button id="btn-close-briefing" class="btn-primary">[SPACE / ENTER / H] LAUNCH EXPEDITION</button>
       </div>
       <div class="briefing-grid">
-        <div class="briefing-step"><span class="step-badge">01 · PULSE SCAN &amp; DRONES [SPACE / R]</span><p>Emit 3D spherical pulse waves to ping hidden anomalies; deploy autonomous laser drones to harvest Cryo-Deuterium plumes, crystal veins &amp; repair offline Relay Satellites.</p></div>
-        <div class="briefing-step"><span class="step-badge gold">02 · GRAVITY SLINGSHOTS &amp; ×2.5 CHARGE</span><p>Skim planetary gravity-assist wells for free orbital delta-V velocity boosts and <b>2.5× rapid Phase-Capacitor recharge</b> inside slingshot wells &amp; ionized deuterium clouds.</p></div>
-        <div class="briefing-step"><span class="step-badge">03 · ASTRAL STARGATES [F]</span><p>Restore 1 sector relay or archive 120 TB to ignite colossal 260m Stargate vortices, jumping across <b>3 Star Sectors (1.0× → 2.0× → 3.5× Survey Data Multiplier)</b>.</p></div>
-        <div class="briefing-step"><span class="step-badge gold">04 · ARK HANGAR &amp; VAULT [F]</span><p>Dock at the 410m Meridian Ark to refuel, switch <b>3 specialized vessels [1 / 2 / 3]</b>, install <b>4 Precursor upgrades</b>, and brave Sector III's thermal corona to unlock all <b>15 sites</b>.</p></div>
+        <div class="briefing-step"><span class="step-badge">01 · 3D HANGAR, MARKET &amp; FREE MINER [F]</span><p>Press <b>[F]</b> near Meridian Ark for auto-guided docking into the 120m levitation hangar. Claim the <b>0 CR ESV EXCAVATOR</b> mining barge, sell sector ores for <b>Credits (CR)</b>, and fit drones on the circular 3D ring.</p></div>
+        <div class="briefing-step"><span class="step-badge gold">02 · 3D PARTICLE MINING &amp; HONEYCOMB SHIELD</span><p>Hold <b>LMB</b> on <b>ESV EXCAVATOR</b> to carve rich asteroid belts into real 3D ore chunks (<b>&lt;=30m</b> enters hold; releasing LMB scatters distant chunks!). Combat ships fire pulse cannons, phase lasers &amp; seeker missiles.</p></div>
+        <div class="briefing-step"><span class="step-badge">03 · 3-CLASS DRONES [R] &amp; [G + CLICK]</span><p>Press <b>[R]</b> to launch Mining (25Mb), Combat (15Mb) &amp; Repair (10Mb) drones; hold <b>[G] + Left Click</b> targets within <b>450m</b>. Repair sector relays to ignite colossal 260m Stargates!</p></div>
+        <div class="briefing-step"><span class="step-badge gold">04 · 1:1 DIRECT AIM, ZOOM &amp; 3D STAR-CHART [M]</span><p>1:1 crisp mouse aiming with zero pitch drift, <b>Mouse Wheel</b> zoom across space &amp; hangar DOF, <b>[B]</b> 3.4× Overdrive contrails, and interactive 3D rotatable <b>[M]</b> Star-Chart.</p></div>
       </div>
       <div class="briefing-keys">
-        <div class="key-row"><span><kbd>W / S</kbd> Main Thrust / Retro-Brake</span><span><kbd>A/D · Q/E · Mouse</kbd> Yaw &amp; Pitch</span><span><kbd>B</kbd> 3.4× Phase Overdrive</span><span><kbd>SHIFT</kbd> Afterburner</span><span><kbd>F</kbd> Dock / Repair / Jump</span></div>
-        <div class="key-row"><span><kbd>C</kbd> 0.0 Uncoupled Drift</span><span><kbd>V</kbd> 1st-Person 3D Bridge</span><span><kbd>T</kbd> Ecliptic Vector Compass</span><span><kbd>M</kbd> 3-Sector Nav-Chart</span><span><kbd>CTRL</kbd> Free Cursor · <kbd>H</kbd> Briefing</span></div>
+        <div class="key-row"><span><kbd>W / S</kbd> Thrust / Retro-Brake</span><span><kbd>Mouse + A/D/Q/E</kbd> Direct 1:1 Aim</span><span><kbd>LMB</kbd> Primary Gun / Mining Beam</span><span><kbd>R</kbd> Deploy Drones</span><span><kbd>G + LMB</kbd> Target (&lt;=450m)</span></div>
+        <div class="key-row"><span><kbd>Wheel</kbd> Camera Zoom</span><span><kbd>B</kbd> 3.4× Overdrive</span><span><kbd>C</kbd> 0.0 Drift</span><span><kbd>V</kbd> 3D Cockpit</span><span><kbd>F</kbd> Dock / Relay / Gate</span><span><kbd>M</kbd> 3D Star-Chart</span></div>
       </div>
-    </div>
-  </div>
-
-  <div id="station-modal" class="modal-backdrop hidden">
-    <div class="station-dialog">
-      <div class="modal-top"><div><div class="modal-kicker">ORBITAL SANCTUARY · SECTOR I HOME BASE</div><h2 class="modal-title">THE MERIDIAN ARK — HANGAR &amp; SURVEY LAB</h2></div><button id="btn-undock" class="btn-primary">[F / ESC] LAUNCH TO ORBIT</button></div>
-      <div class="station-status-bar"><span id="station-fuel-status">DEUTERIUM REFILLED TO 100% · HULL RESTORED</span><span id="station-data-balance" class="accent-gold">AVAILABLE DATA: 240 TB</span></div>
-      <div class="station-columns"><div class="station-col"><h3>SELECT EXPEDITION VESSEL [KEYS 1 / 2 / 3]</h3><div id="ship-cards-list" class="card-stack"></div></div><div class="station-col"><h3>RESEARCH ROUTE-ALTERING UPGRADES</h3><div id="upgrade-cards-list" class="card-stack"></div></div></div>
     </div>
   </div>
 
   <div id="starchart-modal" class="starchart-backdrop hidden">
     <div class="starchart-frame">
-      <div class="starchart-header"><div><span class="modal-kicker">ASTROMETRIC NAVIGATION CONSOLE</span><h2 class="modal-title">THREE-SECTOR STARGATE &amp; ORBITAL NAV-CHART</h2></div><div class="starchart-controls"><span id="starchart-summary" class="accent-cyan">CLICK ANY SECTOR OR SITE TO SET NAV BEACON</span><button id="btn-close-chart" class="btn-primary">[M / ESC] RETURN TO COCKPIT</button></div></div>
+      <div class="starchart-header">
+        <div>
+          <span class="modal-kicker">3D HOLOGRAPHIC ASTROMETRIC CONSOLE · DRAG TO ROTATE · WHEEL TO ZOOM</span>
+          <h2 class="modal-title">THREE-SECTOR 3D INTERACTIVE STARGATE &amp; BELT NAV-CHART</h2>
+        </div>
+        <div class="starchart-controls">
+          <span id="starchart-summary" class="accent-cyan">DRAG TO ORBIT 3D CHART · CLICK SITE TO LOCK BEACON</span>
+          <button id="btn-close-chart" class="btn-primary">[M / ESC] RETURN TO COCKPIT</button>
+        </div>
+      </div>
       <canvas id="starchart-canvas" width="1180" height="650"></canvas>
     </div>
   </div>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// Vacuum Newtonian propulsion, uncoupled inertial drift, Phase-Capacitor Overdrive, gravity-well slingshots & chase camera.
+// Vacuum Newtonian propulsion, direct 1:1 mouse aim, wheel zoom, shield/armor damage & chase camera.
 
 import * as THREE from 'three';
 import { GAME_CONFIG } from './config.js';
@@ -11,14 +11,68 @@ export function createFlightState(shipSpec, spawnPos = [0, 12, 220], spawnYaw = 
   return {
     position: new THREE.Vector3(spawnPos[0], spawnPos[1], spawnPos[2]),
     velocity: new THREE.Vector3(0, 0, 0),
-    yaw: spawnYaw, pitch: 0, visualRoll: 0, throttle: 0,
-    boosting: false, inertialDrift: false, braking: false,
-    phaseCap: 100, phaseOverdrive: false, phaseIgniteSeq: 0, phaseRechargeFast: false,
-    phaseProximityCut: 0, overdriveVisual: 0, compassEnabled: true,
-    yawInput: 0, pitchInput: 0, speed: 0,
-    slingshotMultiplier: 1.0, slingshotBodyName: '', inGravityWell: false, fuelNetRate: 0, inHazardName: '',
-    orbitYaw: 0, orbitPitch: 0.22, orbitActive: false, cockpitMode: false,
+    yaw: spawnYaw,
+    pitch: 0,
+    visualRoll: 0,
+    throttle: 0,
+    forwardSpeed: 0,
+    thrustHeld: false,
+    boosting: false,
+    inertialDrift: false,
+    braking: false,
+    phaseCap: 100,
+    phaseOverdrive: false,
+    phaseIgniteSeq: 0,
+    phaseRechargeFast: false,
+    phaseProximityCut: 0,
+    overdriveVisual: 0,
+    compassEnabled: true,
+    yawInput: 0,
+    pitchInput: 0,
+    mouseRollCue: 0,
+    speed: 0,
+    zoomTarget: 1.0,
+    zoomMult: 1.0,
+    slingshotMultiplier: 1.0,
+    slingshotBodyName: '',
+    inGravityWell: false,
+    fuelNetRate: 0,
+    inHazardName: '',
+    hullBreached: false,
+    lastShieldHitSeq: 0,
+    lastHitWorldPos: new THREE.Vector3(),
+    lastAttackerId: null,
+    orbitYaw: 0,
+    orbitPitch: 0.22,
+    orbitActive: false,
+    cockpitMode: false,
   };
+}
+
+export function applyPlayerShipDamage(campaign, flight, amount, elapsed = 0, hitWorldPos = null, attackerId = null) {
+  if (amount <= 0) return { shieldAbsorbed: 0, hullDamaged: 0 };
+  campaign.lastHitElapsed = elapsed;
+  if (attackerId) flight.lastAttackerId = attackerId;
+  let rem = amount;
+  let shieldAbsorbed = 0;
+  if ((campaign.shield ?? 0) > 0) {
+    shieldAbsorbed = Math.min(campaign.shield, rem);
+    campaign.shield = Math.max(0, campaign.shield - shieldAbsorbed);
+    rem -= shieldAbsorbed;
+    flight.lastShieldHitSeq = (flight.lastShieldHitSeq || 0) + 1;
+    if (hitWorldPos) flight.lastHitWorldPos.copy(hitWorldPos);
+    else flight.lastHitWorldPos.copy(flight.position);
+  }
+  let hullDamaged = 0;
+  if (rem > 0) {
+    hullDamaged = Math.min(campaign.hull, rem);
+    campaign.hull = Math.max(0, campaign.hull - rem);
+    if (campaign.hull <= 0.001) {
+      campaign.hull = 0;
+      flight.hullBreached = true;
+    }
+  }
+  return { shieldAbsorbed, hullDamaged };
 }
 
 export function isNearProximityExclusion(pos, sectorRuntime, threshold = 160) {
@@ -83,26 +137,34 @@ export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, d
   flight.slingshotBodyName = activeBody;
 }
 
-export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt) {
+export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt, elapsed = 0) {
   const shipSpec = campaign.shipSpec, upgrades = campaign.upgrades;
-  input.mouseYawVel = THREE.MathUtils.lerp(input.mouseYawVel || 0, 0, Math.min(1, dt * 9.5));
-  input.mousePitchVel = THREE.MathUtils.lerp(input.mousePitchVel || 0, 0, Math.min(1, dt * 9.5));
+
+  // Direct 1:1 angular displacement mouse aiming: zero residual drift, zero pitch auto-centering!
+  const mYawDelta = (!flight.orbitActive && !input.ctrlHeld && !input.holdG) ? (input.mouseYawDelta || 0) : 0;
+  const mPitchDelta = (!flight.orbitActive && !input.ctrlHeld && !input.holdG) ? (input.mousePitchDelta || 0) : 0;
+  input.mouseYawDelta = 0;
+  input.mousePitchDelta = 0;
+
   const keyYaw = (input.keys.has('KeyA') || input.keys.has('ArrowLeft') ? 1 : 0) - (input.keys.has('KeyD') || input.keys.has('ArrowRight') ? 1 : 0);
   const keyPitch = (input.keys.has('KeyQ') || input.keys.has('ArrowUp') ? 1 : 0) - (input.keys.has('KeyE') || input.keys.has('ArrowDown') ? 1 : 0);
-  const yawCmd = THREE.MathUtils.clamp(keyYaw + (!flight.orbitActive && !input.ctrlHeld ? input.mouseYawVel : 0), -1.25, 1.25);
-  const pitchCmd = THREE.MathUtils.clamp(keyPitch + (!flight.orbitActive && !input.ctrlHeld ? input.mousePitchVel : 0), -1.15, 1.15);
 
-  flight.yawInput = yawCmd; flight.pitchInput = pitchCmd;
-  flight.yaw += yawCmd * shipSpec.turnRate * dt;
-  flight.pitch = THREE.MathUtils.clamp(flight.pitch + pitchCmd * 1.35 * dt, -0.58, 0.58);
-  if (Math.abs(keyPitch) < 0.05 && Math.abs(input.mousePitchVel) < 0.03) flight.pitch = THREE.MathUtils.lerp(flight.pitch, 0, Math.min(1, dt * 1.6));
-  flight.visualRoll = THREE.MathUtils.lerp(flight.visualRoll, yawCmd * 0.46, Math.min(1, dt * 6.5));
+  flight.yaw += mYawDelta + keyYaw * shipSpec.turnRate * dt;
+  flight.pitch = THREE.MathUtils.clamp(flight.pitch + mPitchDelta + keyPitch * 1.35 * dt, -1.22, 1.22);
+
+  // Instantaneous visual banking cue only (never alters heading when mouse stops)
+  const instYawCue = keyYaw + THREE.MathUtils.clamp(mYawDelta / Math.max(0.004, dt * 1.8), -1.2, 1.2);
+  const instPitchCue = keyPitch + THREE.MathUtils.clamp(mPitchDelta / Math.max(0.004, dt * 1.6), -1.2, 1.2);
+  flight.yawInput = THREE.MathUtils.lerp(flight.yawInput || 0, instYawCue, Math.min(1, dt * 14));
+  flight.pitchInput = THREE.MathUtils.lerp(flight.pitchInput || 0, instPitchCue, Math.min(1, dt * 14));
+  flight.visualRoll = THREE.MathUtils.lerp(flight.visualRoll, flight.yawInput * 0.42, Math.min(1, dt * 8.0));
 
   const cosP = Math.cos(flight.pitch);
   tmpForward.set(-Math.sin(flight.yaw) * cosP, Math.sin(flight.pitch), -Math.cos(flight.yaw) * cosP).normalize();
 
   const thrustHeld = input.keys.has('KeyW'), brakeHeld = input.keys.has('KeyS') || input.keys.has('KeyX');
   const boostHeld = (input.keys.has('ShiftLeft') || input.keys.has('ShiftRight')) && campaign.fuel > 1.0;
+  flight.thrustHeld = thrustHeld;
   flight.braking = brakeHeld;
   if (brakeHeld && flight.phaseOverdrive) flight.phaseOverdrive = false;
   if (flight.phaseProximityCut > 0) flight.phaseProximityCut = Math.max(0, flight.phaseProximityCut - dt);
@@ -134,7 +196,7 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
     flight.throttle = 0.28;
     flight.velocity.addScaledVector(tmpForward, shipSpec.thrust * 0.34 * dt);
   } else {
-    flight.throttle = THREE.MathUtils.lerp(flight.throttle, 0, Math.min(1, dt * 5));
+    flight.throttle = THREE.MathUtils.lerp(flight.throttle, 0, Math.min(1, dt * 7.5));
   }
 
   if (brakeHeld) {
@@ -154,6 +216,7 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
   }
   flight.position.addScaledVector(flight.velocity, dt);
   flight.speed = flight.velocity.length();
+  flight.forwardSpeed = flight.velocity.dot(tmpForward);
 
   if (sectorRuntime.station) {
     const sPos = sectorRuntime.station.data.position, colR = sectorRuntime.station.data.collisionRadius || 112;
@@ -197,10 +260,16 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
     const dist = flight.position.distanceTo(haz.root.position);
     if (dist < haz.data.radius) {
       flight.inHazardName = haz.data.name;
-      campaign.hull = Math.max(12, campaign.hull - haz.data.dps * (1.0 - 0.55 * (dist / haz.data.radius)) * shieldMitigation * dt);
+      const hazDmg = haz.data.dps * (1.0 - 0.55 * (dist / haz.data.radius)) * shieldMitigation * dt;
+      applyPlayerShipDamage(campaign, flight, hazDmg, elapsed, haz.root.position);
     }
   }
-  if (!flight.inHazardName && campaign.hull < shipSpec.maxHull) campaign.hull = Math.min(shipSpec.maxHull, campaign.hull + 1.4 * dt);
+
+  // Outer shield auto-recharges after out-of-combat delay; inner armor requires Repair Drones or Station service
+  const maxShield = shipSpec.maxShield || 100;
+  if (!flight.inHazardName && (elapsed - (campaign.lastHitElapsed ?? -99)) >= GAME_CONFIG.shieldRechargeDelay && campaign.shield < maxShield) {
+    campaign.shield = Math.min(maxShield, campaign.shield + maxShield * 0.16 * dt);
+  }
 }
 
 export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpProgress, dt) {
@@ -209,6 +278,9 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
   const L = shipAssembly.spec.length, sr = Math.min(1.5, flight.speed / 130);
   flight.overdriveVisual = THREE.MathUtils.lerp(flight.overdriveVisual || 0, flight.phaseOverdrive ? 1 : 0, Math.min(1, dt * 6.5));
   const odFov = 15.0 * flight.overdriveVisual;
+
+  flight.zoomTarget = THREE.MathUtils.clamp(flight.zoomTarget ?? 1.0, 0.48, 2.55);
+  flight.zoomMult = THREE.MathUtils.lerp(flight.zoomMult ?? 1.0, flight.zoomTarget, Math.min(1, dt * 10.5));
 
   if (flight.cockpitMode) {
     shipAssembly.root.visible = true;
@@ -225,10 +297,17 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
   }
 
   shipAssembly.root.visible = true;
-  const distMult = flight.camBias ? flight.camBias[2] : 1.0;
-  const camDist = L * (2.35 + Math.min(0.85, sr) * 0.36 + flight.overdriveVisual * 0.28) * distMult, camHeight = L * (0.68 + Math.min(0.85, sr) * 0.08), totalYaw = flight.yaw + flight.orbitYaw;
-  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.14, hd = camDist * Math.cos(totalPitch);
-  tmpVecA.set(flight.position.x + Math.sin(totalYaw) * hd, flight.position.y + camHeight + Math.sin(totalPitch) * camDist * 0.45, flight.position.z + Math.cos(totalYaw) * hd);
+  const distMult = (flight.camBias ? flight.camBias[2] : 1.0) * (flight.camBias ? 1.0 : flight.zoomMult);
+  const camDist = L * (2.35 + Math.min(0.85, sr) * 0.36 + flight.overdriveVisual * 0.28) * distMult;
+  const camHeight = L * (0.68 + Math.min(0.85, sr) * 0.08) * (0.65 + 0.35 * distMult);
+  const totalYaw = flight.yaw + flight.orbitYaw;
+  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.14;
+  const hd = camDist * Math.cos(totalPitch);
+  tmpVecA.set(
+    flight.position.x + Math.sin(totalYaw) * hd,
+    flight.position.y + camHeight + Math.sin(totalPitch) * camDist * 0.45,
+    flight.position.z + Math.cos(totalYaw) * hd
+  );
   if (dt >= 0.4) camera.position.copy(tmpVecA);
   else {
     camera.position.addScaledVector(flight.velocity, dt * 0.92);
