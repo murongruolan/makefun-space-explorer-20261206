@@ -331,7 +331,12 @@ if (isShotMode) {
   });
 } else {
   modelsReady.then(() => {
+    const keepPos = flight.position.clone(), keepVel = flight.velocity.clone(), keepYaw = flight.yaw, keepPitch = flight.pitch;
     if (MODEL_REGISTRY[`ship_${campaign.shipId}`]?.source === 'glb') mountPlayableVessel(campaign.shipId);
+    if (MODEL_REGISTRY.stargate?.source === 'glb' || MODEL_REGISTRY.station_ark?.source === 'glb') {
+      loadStarSector(campaign.currentSector);
+      flight.position.copy(keepPos); flight.velocity.copy(keepVel); flight.yaw = keepYaw; flight.pitch = keepPitch;
+    }
   });
   const animate = (now) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)); lastNow = now;

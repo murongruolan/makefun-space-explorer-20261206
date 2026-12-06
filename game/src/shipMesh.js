@@ -385,11 +385,12 @@ export function createPlayableShipAssembly(shipId = 'astraea') {
       : [{ position: new THREE.Vector3(0, 0, L * 0.48), radius: L * 0.025 }];
     const { navL, navR, noseOffset } = extracted;
     addNavLights(root, navL, navR);
+    const rcsX = Math.min(Math.abs(navR[0]), 0.18 * L);
     const rcsSockets = [
-      { pos: [navL[0], navL[1], -0.22 * L], dir: [-1, 0, -0.25], side: -1 },
-      { pos: [navL[0], navL[1], 0.26 * L], dir: [-1, 0, 0.25], side: -1 },
-      { pos: [navR[0], navR[1], -0.22 * L], dir: [1, 0, -0.25], side: 1 },
-      { pos: [navR[0], navR[1], 0.26 * L], dir: [1, 0, 0.25], side: 1 },
+      { pos: [-rcsX, 0, -0.22 * L], dir: [-1, 0, -0.25], side: -1 },
+      { pos: [-rcsX, 0, 0.26 * L], dir: [-1, 0, 0.25], side: -1 },
+      { pos: [rcsX, 0, -0.22 * L], dir: [1, 0, -0.25], side: 1 },
+      { pos: [rcsX, 0, 0.26 * L], dir: [1, 0, 0.25], side: 1 },
     ];
     return { hullGroup: glbClone, spinParts: [], engineSockets, rcsSockets, navL, navR, nosePos: noseOffset, root, spec };
   }

@@ -101,8 +101,19 @@ export function buildMeridianArkStation(stationSpec) {
 
   const glbClone = MODEL_REGISTRY.station_ark?.source === 'glb' ? getRegisteredGlbClone('station_ark') : null;
   const wheels = [];
+  let dockPortPos = null;
   if (glbClone) {
     root.add(glbClone);
+    glbClone.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
+    const habRing = glbClone.getObjectByName('HAB_RING');
+    if (habRing) wheels.push({ group: habRing, speed: 0.16 });
+    const dockPortNode = glbClone.getObjectByName('DOCK_PORT');
+    if (dockPortNode) {
+      dockPortPos = root.worldToLocal(dockPortNode.getWorldPosition(new THREE.Vector3()));
+    } else {
+      dockPortPos = new THREE.Vector3(0, 26, 19);
+    }
   } else {
     // Multi-bay articulated industrial spine: central truss core, command tower, fuel spheres & cargo racks
     addS(root, new THREE.CylinderGeometry(0.032 * H, 0.042 * H, H * 0.96, 8, 1), mats.darkTrim);
@@ -160,18 +171,25 @@ export function buildMeridianArkStation(stationSpec) {
     fragmentShader: `varying vec2 vC; uniform float uTime; void main(){ float r=length(vC); if(r>1.0) discard; float rim=smoothstep(0.74,0.99,r), rings=(0.5+0.5*sin(r*28.0-uTime*3.2))*smoothstep(0.25,0.88,r); gl_FragColor=vec4(vec3(0.28,0.86,1.08),(0.018+0.03*rings+0.36*pow(rim,2.0))*(1.0-smoothstep(0.96,1.0,r))); }`,
   });
   const dockBayGroup = new THREE.Group();
-  dockBayGroup.position.set(0, 0.09 * H, 0.12 * H);
-  addS(dockBayGroup, new THREE.BoxGeometry(0.15 * H, 0.10 * H, 0.06 * H), mats.darkTrim, 0, 0, -0.045 * H);
-  addS(dockBayGroup, new THREE.TorusGeometry(0.085 * H, 0.008 * H, 8, 36), mats.hullMat);
-  addS(dockBayGroup, new THREE.CircleGeometry(0.082 * H, 40), shieldMat);
+  if (glbClone && dockPortPos) {
+    dockBayGroup.position.copy(dockPortPos);
+    addS(dockBayGroup, new THREE.CircleGeometry(23.5, 48), shieldMat);
+  } else {
+    dockBayGroup.position.set(0, 0.09 * H, 0.12 * H);
+    addS(dockBayGroup, new THREE.BoxGeometry(0.15 * H, 0.10 * H, 0.06 * H), mats.darkTrim, 0, 0, -0.045 * H);
+    addS(dockBayGroup, new THREE.TorusGeometry(0.085 * H, 0.008 * H, 8, 36), mats.hullMat);
+    addS(dockBayGroup, new THREE.CircleGeometry(0.082 * H, 40), shieldMat);
+  }
 
   const approachSprites = [];
+  const laneX = glbClone ? 25.5 : 0.058 * H;
+  const laneY = glbClone ? 0.0 : -0.038 * H;
   for (let k = 0; k < 7; k++) {
     for (const side of [-1, 1]) {
-      const zOut = 0.02 * H + k * 0.026 * H;
-      addS(dockBayGroup, new THREE.BoxGeometry(0.8, 0.8, 6.0), mats.darkTrim, side * 0.058 * H, -0.038 * H, zOut);
+      const zOut = glbClone ? (24.5 + k * 11.5) : (0.02 * H + k * 0.026 * H);
+      addS(dockBayGroup, new THREE.BoxGeometry(0.8, 0.8, 6.0), mats.darkTrim, side * laneX, laneY, zOut);
       const sp = createRadialGlowSprite(0x46ffd2, 5.2, 5.2, 0.75);
-      sp.position.set(side * 0.058 * H, -0.035 * H, zOut);
+      sp.position.set(side * laneX, laneY, zOut);
       dockBayGroup.add(sp);
       approachSprites.push({ sp, idx: k });
     }
@@ -190,7 +208,7 @@ export function buildMeridianArkStation(stationSpec) {
     root.add(sh);
     shuttles.push({
       mesh: sh,
-      orbitR: (0.31 + (i % 2) * 0.065) * H,
+      orbitR: (0.34 + (i % 2) * 0.065) * H,
       yBase: (-0.08 + i * 0.11) * H,
       speed: (i % 2 === 0 ? 1 : -1) * (0.11 + i * 0.025),
       phase: (i / 4) * Math.PI * 2,

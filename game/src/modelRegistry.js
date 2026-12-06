@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { loadLocalBinaryGlb } from './render/glbLoader.js';
 
 export const MODEL_REGISTRY = {
-  ship_swiftwing: { source: 'procedural', glbUrl: './assets/models/ship_swiftwing.glb', targetLength: 6.6 },
-  ship_astraea: { source: 'procedural', glbUrl: './assets/models/ship_astraea.glb', targetLength: 7.4 },
-  ship_heliopause: { source: 'procedural', glbUrl: './assets/models/ship_heliopause.glb', targetLength: 8.4 },
-  stargate: { source: 'procedural', glbUrl: './assets/models/stargate_conduit.glb', targetLength: 236.0 },
-  station_ark: { source: 'procedural', glbUrl: './assets/models/station_meridian_ark.glb', targetLength: 410.0 },
+  ship_swiftwing: { source: 'glb', glbUrl: './assets/models/ship_swiftwing.glb', targetLength: 6.6 },
+  ship_astraea: { source: 'glb', glbUrl: './assets/models/ship_astraea.glb', targetLength: 7.4 },
+  ship_heliopause: { source: 'glb', glbUrl: './assets/models/ship_heliopause.glb', targetLength: 8.4 },
+  stargate: { source: 'glb', glbUrl: './assets/models/stargate.glb', targetLength: 259.85 },
+  station_ark: { source: 'glb', glbUrl: './assets/models/station_ark.glb', targetLength: 410.0 },
   relay_satellite: { source: 'procedural', glbUrl: './assets/models/relay_satellite.glb', targetLength: 18.0 },
 };
 

@@ -59,8 +59,30 @@ export function buildAstralConduitStargate(gateSpec) {
     color: gateSpec.active ? new THREE.Color(0.9, 2.8, 3.5) : new THREE.Color(2.2, 0.7, 0.2), toneMapped: false,
   });
 
+  const focalCoords = [];
+  const warnSprites = [];
+  const tipHalos = [];
   if (glbClone) {
     root.add(glbClone);
+    glbClone.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
+    const tmpW = new THREE.Vector3();
+    for (let i = 0; i < 4; i++) {
+      const emNode = glbClone.getObjectByName(`EMITTER_${i}`);
+      let lx, ly, lz = 0;
+      if (emNode) {
+        const pLocal = root.worldToLocal(emNode.getWorldPosition(tmpW.set(0, 0, 0)));
+        lx = pLocal.x; ly = pLocal.y; lz = pLocal.z;
+      } else {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        lx = Math.cos(ang) * 70.0; ly = Math.sin(ang) * 70.0;
+      }
+      const tipHalo = createRadialGlowSprite(gateSpec.active ? 0x56eeff : 0xff8630, 18, 18, 0.78);
+      tipHalo.position.set(lx, ly, lz);
+      root.add(tipHalo);
+      tipHalos.push(tipHalo);
+      focalCoords.push([lx, ly]);
+    }
   } else {
     // Skeletal carrier truss rings (twin forward/aft structural rails + cross-bracing)
     for (const zOff of [-6.5, 6.5]) {
@@ -85,12 +107,10 @@ export function buildAstralConduitStargate(gateSpec) {
       trussStrut.position.y = 17.2;
       seg.add(blk, cap, trussStrut);
 
-      // Inner maintenance gallery window strip
       const mLight = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9.5, 1.8), maintStripMat);
       mLight.position.set(-7.9, 0, (i % 2 === 0 ? 1 : -1) * 3.2);
       seg.add(mLight);
 
-      // Exterior heat-sink radiator fins on cardinal/ordinal blocks
       if (i % 3 === 0) {
         for (let f = -1; f <= 1; f++) {
           const fin = new THREE.Mesh(new THREE.BoxGeometry(11.0, 1.4, 12.0), darkSteelMat);
@@ -101,7 +121,6 @@ export function buildAstralConduitStargate(gateSpec) {
       root.add(seg);
     }
 
-    // Heavy Port & Starboard Reaction Pylons
     for (const side of [-1, 1]) {
       const pyl = new THREE.Group();
       pyl.position.set(side * R * 1.16, 0, 0);
@@ -110,38 +129,36 @@ export function buildAstralConduitStargate(gateSpec) {
       pyl.add(rib);
       root.add(pyl);
     }
-  }
 
-  // 4 Massive Inward-Pointing Emitter Cantilever Arms (45°, 135°, 225°, 315°)
-  const focalCoords = [];
-  const warnSprites = [];
-  for (let i = 0; i < 4; i++) {
-    const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const arm = new THREE.Group();
-    arm.position.set(Math.cos(ang) * R * 1.01, Math.sin(ang) * R * 1.01, 0);
-    arm.rotation.z = ang - Math.PI / 2;
+    // 4 Massive Inward-Pointing Emitter Cantilever Arms (procedural fallback only)
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const arm = new THREE.Group();
+      arm.position.set(Math.cos(ang) * R * 1.01, Math.sin(ang) * R * 1.01, 0);
+      arm.rotation.z = ang - Math.PI / 2;
 
-    const baseHousing = new THREE.Mesh(new THREE.BoxGeometry(15.0, 20.0, 19.0), darkSteelMat);
-    baseHousing.position.y = -5.0;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(8.6, 30.0, 11.0), armorMat);
-    shaft.position.y = -22.0;
-    const collar = new THREE.Mesh(new THREE.BoxGeometry(11.0, 5.5, 13.0), bronzeMat);
-    collar.position.y = -34.0;
-    const focalTip = new THREE.Mesh(new THREE.OctahedronGeometry(3.5, 1), focalGlowMat);
-    focalTip.position.y = -40.5;
-    const tipHalo = createRadialGlowSprite(gateSpec.active ? 0x56eeff : 0xff8630, 18, 18, 0.75);
-    tipHalo.position.y = -40.5;
+      const baseHousing = new THREE.Mesh(new THREE.BoxGeometry(15.0, 20.0, 19.0), darkSteelMat);
+      baseHousing.position.y = -5.0;
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(8.6, 30.0, 11.0), armorMat);
+      shaft.position.y = -22.0;
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(11.0, 5.5, 13.0), bronzeMat);
+      collar.position.y = -34.0;
+      const focalTip = new THREE.Mesh(new THREE.OctahedronGeometry(3.5, 1), focalGlowMat);
+      focalTip.position.y = -40.5;
+      const tipHalo = createRadialGlowSprite(gateSpec.active ? 0x56eeff : 0xff8630, 18, 18, 0.75);
+      tipHalo.position.y = -40.5;
+      tipHalos.push(tipHalo);
 
-    // Slow-blinking red hazard beacon on arm shoulder
-    const warnOrb = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 8), warnBeaconMat);
-    warnOrb.position.set(0, -10.0, 10.2);
-    const warnGlow = createRadialGlowSprite(0xff2a2a, 10.5, 10.5, 0.82);
-    warnGlow.position.copy(warnOrb.position);
-    warnSprites.push({ glow: warnGlow, phase: i * 0.8 });
+      const warnOrb = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 8), warnBeaconMat);
+      warnOrb.position.set(0, -10.0, 10.2);
+      const warnGlow = createRadialGlowSprite(0xff2a2a, 10.5, 10.5, 0.82);
+      warnGlow.position.copy(warnOrb.position);
+      warnSprites.push({ glow: warnGlow, phase: i * 0.8 });
 
-    arm.add(baseHousing, shaft, collar, focalTip, tipHalo, warnOrb, warnGlow);
-    root.add(arm);
-    focalCoords.push([Math.cos(ang) * (R * 1.01 - 40.5), Math.sin(ang) * (R * 1.01 - 40.5)]);
+      arm.add(baseHousing, shaft, collar, focalTip, tipHalo, warnOrb, warnGlow);
+      root.add(arm);
+      focalCoords.push([Math.cos(ang) * (R * 1.01 - 40.5), Math.sin(ang) * (R * 1.01 - 40.5)]);
+    }
   }
 
   // 2 Micro Navigation Scale Buoys stationed ahead of aperture (unmistakable 236m colossal scale cues!)
@@ -161,7 +178,8 @@ export function buildAstralConduitStargate(gateSpec) {
   }
 
   const horizonMat = createStargateEventHorizonShader(gateSpec.active);
-  root.add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.95, 72), horizonMat));
+  const horizonRadius = glbClone ? 99.5 : R * 0.95;
+  root.add(new THREE.Mesh(new THREE.CircleGeometry(horizonRadius, 72), horizonMat));
 
   // Restrained focal electrical arcs from the 4 giant emitter arms
   const segs = 6, boltGeo = new THREE.BufferGeometry();
@@ -175,10 +193,11 @@ export function buildAstralConduitStargate(gateSpec) {
 
   let activation = gateSpec.active ? 1.0 : 0.0;
   return {
-    root, data: gateSpec, apertureRadius: R * 0.86,
+    root, data: gateSpec, apertureRadius: glbClone ? 99.0 : R * 0.86,
     ignite() {
       gateSpec.active = true;
       focalGlowMat.color.setRGB(0.9, 2.8, 3.5);
+      for (const th of tipHalos) th.material.color.setHex(0x56eeff);
       gateLight.color.setHex(0x4ee8ff); gateLight.intensity = 2.4;
       lightningMesh.visible = true;
     },
