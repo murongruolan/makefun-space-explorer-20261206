@@ -6,17 +6,7 @@ import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
 import { computeFastHierarchyBox } from './render/glbLoader.js';
 import { applyPlayerShipDamage } from './physics.js';
 
-const tmpDir = new THREE.Vector3();
-const tmpPosA = new THREE.Vector3();
-const tmpPosB = new THREE.Vector3();
-const tmpIntake = new THREE.Vector3();
-const tmpNormal = new THREE.Vector3();
-const tmpQuat = new THREE.Quaternion();
-const tmpOrthoA = new THREE.Vector3();
-const tmpOrthoB = new THREE.Vector3();
-const UP_Y = new THREE.Vector3(0, 1, 0);
-
-// 1. Soft Localized Pale-Gold Hexagonal Honeycomb Shield (subtle idle breath + crisp directional hit lattice)
+// 1. Soft Localized Pale-Gold Hexagonal Honeycomb Shield (fades completely to 0 after 1.6s unhit; flares locally on impact!)
 export function createHoneycombShieldRig(shipAssembly) {
   const L = shipAssembly.spec.length;
   shipAssembly.root.updateMatrixWorld(true);
@@ -124,7 +114,7 @@ export function createHoneycombShieldRig(shipAssembly) {
       if (localHit.lengthSq() < 1e-4) localHit.set(0, 0, -1);
       uniforms.uHitDir.value.copy(localHit.normalize());
       uniforms.uHitFlash.value = 1.0;
-      calmLingering = 4.2;
+      calmLingering = 1.6;
       mesh.visible = true;
     },
     update(flight, campaign, dt, elapsed) {
@@ -135,6 +125,9 @@ export function createHoneycombShieldRig(shipAssembly) {
           this.triggerHit(flight.lastHitWorldPos || flight.position);
         }
       }
+      if (flight.inHazardName && (campaign.shield ?? 0) > 0.5) {
+        calmLingering = Math.max(calmLingering, 0.75);
+      }
       if (uniforms.uHitFlash.value > 0) {
         uniforms.uHitFlash.value = Math.max(0, uniforms.uHitFlash.value - dt * 1.15);
       }
@@ -142,9 +135,11 @@ export function createHoneycombShieldRig(shipAssembly) {
         calmLingering = Math.max(0, calmLingering - dt);
       }
       const hasShield = (campaign.shield ?? 0) > 0.5;
-      const targetBreath = hasShield ? (calmLingering > 0 ? THREE.MathUtils.clamp(calmLingering / 2.2, 0.22, 1.0) : 0.18) : 0.0;
-      uniforms.uAmbientBreath.value = THREE.MathUtils.lerp(uniforms.uAmbientBreath.value, targetBreath, Math.min(1, dt * 4.0));
-      mesh.visible = !flight.cockpitMode && (uniforms.uHitFlash.value > 0.004 || uniforms.uAmbientBreath.value > 0.004);
+      // Smoothly decay outer yellow honeycomb barrier completely to 0 when unhit > 1.6s so vessel PBR metallic paint shines!
+      const targetBreath = hasShield && calmLingering > 0 ? THREE.MathUtils.clamp(calmLingering / 1.6, 0.0, 0.85) : 0.0;
+      uniforms.uAmbientBreath.value = THREE.MathUtils.lerp(uniforms.uAmbientBreath.value, targetBreath, Math.min(1, dt * 4.6));
+      if (calmLingering <= 0 && uniforms.uAmbientBreath.value < 0.004) uniforms.uAmbientBreath.value = 0.0;
+      mesh.visible = !flight.cockpitMode && (uniforms.uHitFlash.value > 0.003 || uniforms.uAmbientBreath.value > 0.003);
     },
     dispose() {
       shipAssembly.root.remove(mesh);
@@ -153,6 +148,16 @@ export function createHoneycombShieldRig(shipAssembly) {
     },
   };
 }
+
+const tmpDir = new THREE.Vector3();
+const tmpPosA = new THREE.Vector3();
+const tmpPosB = new THREE.Vector3();
+const tmpIntake = new THREE.Vector3();
+const tmpNormal = new THREE.Vector3();
+const tmpQuat = new THREE.Quaternion();
+const tmpOrthoA = new THREE.Vector3();
+const tmpOrthoB = new THREE.Vector3();
+const UP_Y = new THREE.Vector3(0, 1, 0);
 
 // 2. Build Hostile Raider / Sentinel using enemy_raider.glb (with MUZZLE_L / MUZZLE_R & ENGINE_0..1 sockets!)
 function buildHostileVesselInstance(spec) {

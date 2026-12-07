@@ -4,34 +4,6 @@ import { createPlayableShipAssembly } from '../shipMesh.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from '../modelRegistry.js';
 import { computeFastHierarchyBox } from './glbLoader.js';
 
-function createHangarEnvTexture(renderer) {
-  const envScene = new THREE.Scene();
-  const skyGeo = new THREE.SphereGeometry(40, 24, 16);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      varying vec3 vP;
-      void main() {
-        float y = vP.y;
-        vec3 top = vec3(0.36, 0.56, 0.82);
-        vec3 mid = vec3(0.18, 0.24, 0.32);
-        vec3 floorGlow = vec3(0.32, 0.22, 0.10);
-        float strip = pow(max(0.0, cos(vP.x * 8.0) * cos(vP.z * 6.0)), 8.0) * step(0.15, y);
-        vec3 col = y >= 0.0 ? mix(mid, top, pow(y, 0.7)) + vec3(1.5, 1.8, 2.1) * strip : mix(mid, floorGlow, pow(-y, 0.8));
-        gl_FragColor = vec4(col, 1.0);
-      }`,
-  });
-  envScene.add(new THREE.Mesh(skyGeo, skyMat));
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envRT = pmrem.fromScene(envScene, 0.035);
-  pmrem.dispose();
-  skyGeo.dispose();
-  skyMat.dispose();
-  return envRT.texture;
-}
-
 export function createStationHangarScene(renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x050911);
@@ -462,4 +434,32 @@ export function createStationHangarScene(renderer) {
       };
     },
   };
+}
+
+function createHangarEnvTexture(renderer) {
+  const envScene = new THREE.Scene();
+  const skyGeo = new THREE.SphereGeometry(40, 24, 16);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      varying vec3 vP;
+      void main() {
+        float y = vP.y;
+        vec3 top = vec3(0.36, 0.56, 0.82);
+        vec3 mid = vec3(0.18, 0.24, 0.32);
+        vec3 floorGlow = vec3(0.32, 0.22, 0.10);
+        float strip = pow(max(0.0, cos(vP.x * 8.0) * cos(vP.z * 6.0)), 8.0) * step(0.15, y);
+        vec3 col = y >= 0.0 ? mix(mid, top, pow(y, 0.7)) + vec3(1.5, 1.8, 2.1) * strip : mix(mid, floorGlow, pow(-y, 0.8));
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+  envScene.add(new THREE.Mesh(skyGeo, skyMat));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envRT = pmrem.fromScene(envScene, 0.035);
+  pmrem.dispose();
+  skyGeo.dispose();
+  skyMat.dispose();
+  return envRT.texture;
 }

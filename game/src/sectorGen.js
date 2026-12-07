@@ -2,42 +2,6 @@
 import { STAR_SECTORS, ORE_TYPES } from './config.js';
 import { createSeededRng } from './rng.js';
 
-function makeOreBeltSpec(id, name, oreId, center, rockCount, rockletCount, rng) {
-  const oreMeta = ORE_TYPES[oreId] || ORE_TYPES.cryo_ore;
-  const rocks = [];
-  for (let i = 0; i < rockCount; i++) {
-    const ang = (i / rockCount) * Math.PI * 2 + rng.range(-0.28, 0.28);
-    const rad = i === 0 ? rng.range(8, 20) : rng.range(30, 74);
-    const rx = center[0] + Math.cos(ang) * rad;
-    const ry = center[1] + rng.range(-12, 12);
-    const rz = center[2] + Math.sin(ang) * rad * 0.82;
-    const maxTons = Math.round(rng.range(28, 42));
-    rocks.push({
-      id: `${id}_rock_${i + 1}`,
-      beltId: id,
-      name: `${oreMeta.name} #${i + 1}`,
-      oreId,
-      oreName: oreMeta.name,
-      shortName: oreMeta.shortName,
-      unitPrice: oreMeta.unitPrice,
-      color: oreMeta.color,
-      position: [rx, ry, rz],
-      radius: rng.range(11.5, 16.0),
-      maxTons,
-      remainingTons: maxTons,
-    });
-  }
-  return {
-    id,
-    name,
-    oreId,
-    color: oreMeta.color,
-    position: center,
-    rockletCount,
-    rocks,
-  };
-}
-
 export function generateStarSectorLayout(sectorIndex, globalSeed = 20261206, campaignState = null) {
   const sectorMeta = STAR_SECTORS[sectorIndex] || STAR_SECTORS[0];
   const rng = createSeededRng(globalSeed + (sectorIndex + 1) * 7919);
@@ -234,8 +198,8 @@ export function generateStarSectorLayout(sectorIndex, globalSeed = 20261206, cam
       });
     }
     layout.asteroidBelts.push(
-      makeOreBeltSpec('belt_amber_alpha', 'Helios God-Ore Belt Alpha', 'amber_ore', [-168, 18, -198], 6, 58, rng),
-      makeOreBeltSpec('belt_amber_beta', 'Helios God-Ore Belt Beta', 'amber_ore', [255, 22, -268], 6, 58, rng)
+      makeOreBeltSpec('belt_amber_alpha', 'Helios Gold-Ore Belt Alpha', 'amber_ore', [-168, 18, -198], 6, 58, rng),
+      makeOreBeltSpec('belt_amber_beta', 'Helios Gold-Ore Belt Beta', 'amber_ore', [255, 22, -268], 6, 58, rng)
     );
     layout.enemies.push(
       { id: 'sentinel_s2_1', name: 'Precursor Sentinel Ω-01', faction: 'sentinel', position: [-126, 24, -192], hp: 235, maxHp: 235, dps: 18, rewardCR: 275, rewardTB: 105 },
@@ -245,6 +209,34 @@ export function generateStarSectorLayout(sectorIndex, globalSeed = 20261206, cam
     );
   }
   return layout;
+}
+
+function makeOreBeltSpec(id, name, oreId, center, rockCount, rockletCount, rng) {
+  const oreMeta = ORE_TYPES[oreId] || ORE_TYPES.cryo_ore;
+  const rocks = [];
+  for (let i = 0; i < rockCount; i++) {
+    const ang = (i / rockCount) * Math.PI * 2 + rng.range(-0.28, 0.28);
+    const rad = i === 0 ? rng.range(8, 20) : rng.range(30, 74);
+    const rx = center[0] + Math.cos(ang) * rad;
+    const ry = center[1] + rng.range(-12, 12);
+    const rz = center[2] + Math.sin(ang) * rad * 0.82;
+    const maxTons = Math.round(rng.range(28, 42));
+    rocks.push({
+      id: `${id}_rock_${i + 1}`,
+      beltId: id,
+      name: `${oreMeta.name} #${i + 1}`,
+      oreId,
+      oreName: oreMeta.name,
+      shortName: oreMeta.shortName,
+      unitPrice: oreMeta.unitPrice,
+      color: oreMeta.color,
+      position: [rx, ry, rz],
+      radius: rng.range(11.5, 16.0),
+      maxTons,
+      remainingTons: maxTons,
+    });
+  }
+  return { id, name, oreId, color: oreMeta.color, position: center, rockletCount, rocks };
 }
 
 function angleOrFallback(a) { return Number.isFinite(a) ? a : 0; }

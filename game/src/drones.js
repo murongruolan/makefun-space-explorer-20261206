@@ -4,15 +4,6 @@ import { GAME_CONFIG, DRONE_TYPES } from './config.js';
 import { createRadialGlowSprite } from './shipMesh.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
 
-const tmpDir = new THREE.Vector3();
-const tmpOrigin = new THREE.Vector3();
-const tmpOrigin2 = new THREE.Vector3();
-const tmpTargetPos = new THREE.Vector3();
-const tmpProj = new THREE.Vector3();
-const upAxis = new THREE.Vector3(0, 1, 0);
-const raycaster = new THREE.Raycaster();
-const ndcVec = new THREE.Vector2();
-
 export function buildDroneClassMesh(droneType = 'combat') {
   const regKey = droneType === 'mining' ? 'drone_mining' : droneType === 'repair' ? 'drone_repair' : 'drone_combat';
   const plumeHex = droneType === 'mining' ? 0x45dcff : droneType === 'repair' ? 0x4effa8 : 0xff6258;
@@ -112,6 +103,15 @@ function lookAtNegativeZ(obj3d, targetWorldPos) {
   const p = obj3d.position;
   obj3d.lookAt(2 * p.x - targetWorldPos.x, 2 * p.y - targetWorldPos.y, 2 * p.z - targetWorldPos.z);
 }
+
+const tmpDir = new THREE.Vector3();
+const tmpOrigin = new THREE.Vector3();
+const tmpOrigin2 = new THREE.Vector3();
+const tmpTargetPos = new THREE.Vector3();
+const tmpProj = new THREE.Vector3();
+const upAxis = new THREE.Vector3(0, 1, 0);
+const raycaster = new THREE.Raycaster();
+const ndcVec = new THREE.Vector2();
 
 export function createAutonomousDroneBay(worldScene) {
   const container = new THREE.Group();

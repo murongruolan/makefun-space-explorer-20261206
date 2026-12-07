@@ -3,28 +3,7 @@ import * as THREE from 'three';
 import { createRadialGlowSprite } from './shipMesh.js';
 import { createSeededRng } from './rng.js';
 
-const tmpWorldPos = new THREE.Vector3(), tmpWorldQuat = new THREE.Quaternion(), tmpProj = new THREE.Vector3();
-const tmpFlowDir = new THREE.Vector3(), tmpRight = new THREE.Vector3(), tmpUpVec = new THREE.Vector3();
-const tmpTang = new THREE.Vector3(), tmpView = new THREE.Vector3(), tmpSide = new THREE.Vector3();
 export { createRadialGlowSprite };
-
-let sharedSoftDotTex = null;
-function getSoftParticleTexture() {
-  if (sharedSoftDotTex) return sharedSoftDotTex;
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 64;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 31);
-  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-  g.addColorStop(0.28, 'rgba(180,235,255,0.75)');
-  g.addColorStop(0.68, 'rgba(50,145,255,0.22)');
-  g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  sharedSoftDotTex = new THREE.CanvasTexture(c);
-  sharedSoftDotTex.colorSpace = THREE.SRGBColorSpace;
-  return sharedSoftDotTex;
-}
 
 export function createThrusterPlumeRig(shipAssembly, worldScene) {
   const plumes = [], L = shipAssembly.spec.length;
@@ -422,8 +401,8 @@ export function createThrusterPlumeRig(shipAssembly, worldScene) {
 }
 
 // Peripheral Relativistic Star-Streak Tunnel (annular r=13..34m around camera sightline so center stays 100% clear)
-const tmpCamDir = new THREE.Vector3();
 export function createOverdriveStarStreakSystem(worldScene, seed = 20261206) {
+  const tmpCamDir = new THREE.Vector3();
   const count = 128, rng = createSeededRng(seed ^ 0x5f3759df);
   const posArr = new Float32Array(count * 6), colArr = new Float32Array(count * 6), streaks = [];
   for (let i = 0; i < count; i++) {
@@ -532,4 +511,26 @@ export function createFloatingCalloutManager(containerEl) {
     },
     clear() { while (items.length) items.pop().el.remove(); },
   };
+}
+
+const tmpWorldPos = new THREE.Vector3(), tmpWorldQuat = new THREE.Quaternion(), tmpProj = new THREE.Vector3();
+const tmpFlowDir = new THREE.Vector3(), tmpRight = new THREE.Vector3(), tmpUpVec = new THREE.Vector3();
+const tmpTang = new THREE.Vector3(), tmpView = new THREE.Vector3(), tmpSide = new THREE.Vector3();
+
+function getSoftParticleTexture() {
+  if (getSoftParticleTexture.tex) return getSoftParticleTexture.tex;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 31);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.28, 'rgba(180,235,255,0.75)');
+  g.addColorStop(0.68, 'rgba(50,145,255,0.22)');
+  g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  getSoftParticleTexture.tex = tex;
+  return tex;
 }

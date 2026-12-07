@@ -99,6 +99,16 @@ html,body{width:100%;height:100%;overflow:hidden;background:#02050a;color:#e8eef
 .drone-aim-cursor{position:fixed;left:50%;top:50%;width:38px;height:38px;transform:translate(-50%,-50%);border:1.5px dashed #f2b45a;border-radius:50%;pointer-events:none;z-index:10;display:flex;align-items:flex-end;justify-content:center}
 .drone-aim-cursor span{transform:translateY(16px);font-size:9px;font-weight:800;color:#f2b45a;background:rgba(4,8,14,.85);padding:1px 5px;border-radius:2px;white-space:nowrap}
 
+/* [V] Cockpit Canopy Spectral Scan Answer Card */
+.cockpit-scan-card{position:absolute;top:74px;right:156px;width:278px;padding:9px 11px;border-radius:4px;background:rgba(5,12,22,.88);backdrop-filter:blur(8px);border:1.5px solid rgba(114,238,255,.72);box-shadow:0 12px 34px rgba(0,0,0,.72)}
+.cscan-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.cscan-kicker{font-size:10px;font-weight:800;letter-spacing:.09em;color:#72eeff}
+.cscan-gain{padding:1px 7px;border-radius:3px;background:rgba(242,180,90,.2);border:1px solid rgba(255,208,104,.85);color:#ffe078;font-size:11px;font-weight:900;letter-spacing:.04em}
+.cscan-title{font-size:12.5px;font-weight:800;letter-spacing:.04em;color:#f2f9ff;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cockpit-scan-wave{display:block;width:100%;height:44px;border-radius:2px;background:rgba(3,8,15,.86);border:1px solid rgba(114,226,248,.28);margin-bottom:5px}
+.cscan-meta{font-size:10.5px;font-weight:700;color:#c8dced;margin-bottom:3px}
+.cscan-clue{font-size:10.5px;font-weight:800;color:#7af5c8;letter-spacing:.03em}
+
 /* 3D Station Hangar Right Sidebar & 3-Column Circular Fitting UI */
 .station-ui-layer{position:fixed;inset:0;z-index:12;pointer-events:none}
 .station-sidebar{position:absolute;top:16px;right:16px;bottom:16px;width:376px;pointer-events:auto;display:flex;flex-direction:column;background:rgba(6,11,18,.84);backdrop-filter:blur(12px);border:1px solid rgba(111,216,230,.36);border-radius:4px;padding:14px 15px;box-shadow:0 20px 56px rgba(0,0,0,.78)}
@@ -142,6 +152,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#02050a;color:#e8eef
 .ring-slot.filled{border-color:#6fd8e6;background:rgba(14,38,54,.92);cursor:grab}
 .ring-slot .s-tag{font-size:10.5px;font-weight:800;color:#e8eef5}
 .ring-slot .s-bw{font-size:9.5px;font-weight:700;color:#f2b45a}
+.fit-ring-pill{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;z-index:3;padding:4px 14px;border-radius:999px;background:rgba(5,12,22,.88);backdrop-filter:blur(8px);border:1px solid rgba(242,180,90,.72);box-shadow:0 6px 18px rgba(0,0,0,.68);font-size:11.5px;font-weight:800;letter-spacing:.06em;white-space:nowrap}
+.fit-ring-pill-top{top:calc(50% - 204px);color:#84ecff}
+.fit-ring-pill-bot{top:calc(50% + 178px);color:#ffe07a}
 .fitting-ring-caption{position:absolute;bottom:14px;padding:4px 12px;border-radius:2px;background:rgba(5,10,18,.82);border:1px solid rgba(180,210,235,.2);font-size:11px;font-weight:700;color:#9ab6cc}
 
 .fitting-top-bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}

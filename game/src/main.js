@@ -602,7 +602,16 @@ function executeContextAction() {
     callouts.spawn(m.root.position, `+${recordExpeditionDiscovery(campaign, m.data.id, m.data.name, m.data.discoveryNote, m.data.dataValue, true)} TB ARCHIVE`, 'gold');
     freeExplore.performSpectralSurvey({ kind: 'megastructure', obj: m, data: m.data, pos: m.root.position }, campaign.currentSector);
   } else if (ctxAct.type === 'spectral_codex') {
-    freeExplore.performSpectralSurvey(ctxAct.candidate, campaign.currentSector);
+    const entry = freeExplore.performSpectralSurvey(ctxAct.candidate, campaign.currentSector);
+    if (entry && flight.cockpitMode) {
+      hud.setCockpitScanAnswer({
+        title: entry.name.toUpperCase(),
+        gain: '+CODEX TB',
+        comp: `${entry.composition.slice(0, 36)} · ${entry.temperature.split(' ')[0]} K`,
+        clue: `★ CODEX LOGGED: ${entry.spectralClass.slice(0, 34).toUpperCase()}`,
+        palette: campaign.currentSector === 1 ? 'violet' : 'cyan',
+      });
+    }
   }
 }
 
@@ -1131,6 +1140,7 @@ if (isShotMode) {
       },
       freeExplore,
       syncFreeModeButtons,
+      hud,
       cockpitRig: getCockpitRig(),
       hangarScene,
       combatSystem,

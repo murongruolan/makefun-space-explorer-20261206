@@ -1,41 +1,10 @@
 // Ship-centered Holographic Ecliptic Tactical Rangefinder, Elevation Stalks & Dual Heading/Prograde Vectors [T].
 import * as THREE from 'three';
 
-const R_HUB = 2.15, R_INNER = 5.4, R_OUTER = 11.4, MAX_CONTACTS = 12, ARC_STEPS = 24;
-const tmpHead = new THREE.Vector3(), tmpProg = new THREE.Vector3(), tmpOrtho = new THREE.Vector3();
-const tmpStep = new THREE.Vector3(), tmpRel = new THREE.Vector3(), tmpUp = new THREE.Vector3(0, 1, 0);
-
-function makeMicroLabelSprite(text, colorCss = '#8be8f8', scaleX = 1.48, scaleY = 0.48, opacity = 0.46) {
-  const c = document.createElement('canvas'); c.width = 192; c.height = 64;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, 192, 64);
-  g.font = '700 26px "Segoe UI", Consolas, monospace';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.strokeStyle = 'rgba(2, 8, 16, 0.85)'; g.lineWidth = 5;
-  g.strokeText(text, 96, 33);
-  g.fillStyle = colorCss;
-  g.fillText(text, 96, 33);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity, depthWrite: false, toneMapped: false });
-  const sp = new THREE.Sprite(mat);
-  sp.scale.set(scaleX, scaleY, 1);
-  return sp;
-}
-
-function buildCircleLoop(radius, segs, colorHex, opacity) {
-  const pts = [];
-  for (let i = 0; i < segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    pts.push(Math.sin(a) * radius, 0, -Math.cos(a) * radius);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
-  return new THREE.LineLoop(geo, mat);
-}
-
 export function createTacticalCompassRig(worldScene) {
+  const R_HUB = 2.15, R_INNER = 5.4, R_OUTER = 11.4, MAX_CONTACTS = 12, ARC_STEPS = 24;
+  const tmpHead = new THREE.Vector3(), tmpProg = new THREE.Vector3(), tmpOrtho = new THREE.Vector3();
+  const tmpStep = new THREE.Vector3(), tmpRel = new THREE.Vector3(), tmpUp = new THREE.Vector3(0, 1, 0);
   const root = new THREE.Group();
   worldScene.add(root);
 
@@ -301,4 +270,34 @@ export function createTacticalCompassRig(worldScene) {
       stalkGeo.attributes.color.needsUpdate = true;
     },
   };
+}
+
+function makeMicroLabelSprite(text, colorCss = '#8be8f8', scaleX = 1.48, scaleY = 0.48, opacity = 0.46) {
+  const c = document.createElement('canvas'); c.width = 192; c.height = 64;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 192, 64);
+  g.font = '700 26px "Segoe UI", Consolas, monospace';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.strokeStyle = 'rgba(2, 8, 16, 0.85)'; g.lineWidth = 5;
+  g.strokeText(text, 96, 33);
+  g.fillStyle = colorCss;
+  g.fillText(text, 96, 33);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity, depthWrite: false, toneMapped: false });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.set(scaleX, scaleY, 1);
+  return sp;
+}
+
+function buildCircleLoop(radius, segs, colorHex, opacity) {
+  const pts = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    pts.push(Math.sin(a) * radius, 0, -Math.cos(a) * radius);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+  return new THREE.LineLoop(geo, mat);
 }

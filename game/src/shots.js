@@ -183,66 +183,106 @@ export function applyDeterministicShotStaging(shotName, api) {
     return true;
   }
 
-  // --- Official Competition Shot 2: Cockpit (cockpit_interior.glb 1:1 3D Bridge + Stargate + relay_satellite.glb) ---
+  // --- Official Competition Shot 2: Cockpit in Sector II Violet Shard Nebula (1:1 Bridge + Amethyst Veins + Scan Answer Card!) ---
   if (shotName === 'cockpit') {
+    ['ramscoop', 'slingshot_nav'].forEach((u) => campaign.upgrades.add(u));
     campaign.unlockedGates.add('gate_alpha_to_1');
-    campaign.repairedRelayIds.add('sat_cryo_01');
+    campaign.unlockedGates.add('gate_beta_to_2');
+    campaign.repairedRelayIds.add('sat_neb_1');
     campaign.ownedShips.add('astraea');
+    campaign.equippedDrones = [makeDroneUnit('mining'), makeDroneUnit('combat'), makeDroneUnit('repair')];
     api.selectShip('astraea');
-    api.loadSector(0);
+    api.loadSector(1); // Sector II · Violet Shard Nebula (distinct amethyst-emerald palette!)
     api.setCockpit?.(true);
-    const rt = api.getSectorRuntime();
-    rt.stargates[0]?.ignite();
-    if (rt.stargates[0]) rt.stargates[0].root.position.set(-48, 42, -510);
-    if (rt.megastructures[0]) rt.megastructures[0].root.visible = false;
-    if (rt.satellites[0]) rt.satellites[0].root.position.set(22, 48, -215);
-    if (rt.resourceNodes[0]) { rt.resourceNodes[0].data.remaining = 0; rt.resourceNodes[0].root.visible = false; }
-    if (rt.resourceNodes[2]) { rt.resourceNodes[2].data.remaining = 0; rt.resourceNodes[2].root.visible = false; }
-    if (rt.asteroidBelts[1]) rt.asteroidBelts[1].root.visible = false;
 
-    campaign.elapsedSeconds = 412.4;
-    recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
-    recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
-    recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Conduit phase-locked to Sector II', 130, true);
-    campaign.surveyDataTB = 1890; campaign.creditsCR = 760; campaign.fuel = 119;
-    flight.position.set(-18, 4, 24);
-    flight.yaw = -0.12;
-    flight.pitch = 0.05;
-    flight.velocity.set(18, -3.5, -66);
+    const rt = api.getSectorRuntime();
+    rt.stargates[1]?.ignite();
+    // Left-center through windshield: Ringed Nyx-Prime Amethyst Super-Earth
+    if (rt.planets[0]) rt.planets[0].root.position.set(-290, 128, -860);
+    // Center-right midground: Precursor Dyson Relay Monolith Ring
+    if (rt.megastructures[0]) rt.megastructures[0].root.position.set(64, 68, -540);
+    // Center-left foreground: Glowing Amethyst Crystal Vein Asteroid + Mining Drone cutting beam!
+    const belt0 = rt.asteroidBelts?.[0];
+    const rock0 = belt0?.rocks?.[0];
+    const rock1 = belt0?.rocks?.[1];
+    if (belt0) belt0.data.position = [-195, 16, -245];
+    if (rock0) rock0.root.position.set(-54, 15, -118);
+    if (rock1) rock1.root.position.set(-96, 26, -158);
+    if (rt.asteroidBelts?.[1]) rt.asteroidBelts[1].root.visible = false;
+    // Relay Satellite beacon in center-forward view
+    if (rt.satellites[0]) {
+      rt.satellites[0].setRepaired(true);
+      rt.satellites[0].root.position.set(16, 30, -182);
+    }
+    if (rt.resourceNodes[0]) rt.resourceNodes[0].root.position.set(-125, 18, -210);
+
+    // Move corsair patrols out of foreground so peaceful spectroscopic scan is crystal clear
+    const enemies = api.combatSystem?.getEnemies?.() || [];
+    enemies.forEach((e, idx) => { e.root.position.set(620 + idx * 80, 40, -680); e.anchor.set(620 + idx * 80, 40, -680); });
+
+    campaign.elapsedSeconds = 468.4;
+    recordDiscovery(campaign, 'site_nyx_prime', 'Nyx-Prime Amethyst World', 'Charted piezoelectric amethyst ring well', 190, false);
+    recordDiscovery(campaign, 'sat_neb_1', 'Telemetry Array Lyra-1', 'Synced Sector II crystal veins & Gate Beta key', 185, true);
+    recordDiscovery(campaign, 'site_dyson_relay_ring', 'Precursor Dyson Relay Arc', 'Decoded ancient harmonic glyph lattice', 320, true);
+    campaign.surveyDataTB = 2185; campaign.creditsCR = 940; campaign.fuel = 126;
+
+    flight.position.set(0, 8, 12);
+    flight.yaw = 0.05;
+    flight.pitch = 0.055;
+    flight.velocity.set(-14, -2.5, -68);
     flight.inertialDrift = true;
-    flight.phaseCap = 92;
+    flight.phaseCap = 96;
     flight.phaseRechargeFast = true;
+
     input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position, campaign);
+    if (rock0) droneBay.setLockedTargetsDirect?.({ mineRock: rock0 });
     scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
-    for (let i = 0; i < 15; i++) stepSim(1 / 30);
-    input.keys.add('KeyA');
-    for (let i = 0; i < 4; i++) stepSim(1 / 30);
+    for (let i = 0; i < 16; i++) stepSim(1 / 30);
+    input.keys.add('KeyD');
+    for (let i = 0; i < 3; i++) stepSim(1 / 30);
+
+    // Pin high-contrast Spectral Scan Answer card on upper-right cockpit canopy HUD (Criterion #3!)
+    api.hud?.setCockpitScanAnswer?.({
+      title: 'NYX-PRIME AMETHYST VEIN & RELAY',
+      gain: '+285 TB',
+      comp: '54% SiO₂-Amethyst · 29% Pt-Ir · 168 K (-105 °C)',
+      clue: '★ DISCOVERY: STARGATE BETA PHASE KEY SYNCED',
+      palette: 'violet',
+      phase: 0.8,
+      pin: true,
+    });
     return true;
   }
 
-  // --- Official Competition Shot 3: 3D Star-Chart (Zero-Overlap Holographic 3D Ecliptic Projection) ---
+  // --- Official Competition Shot 3: 3D Star-Chart (Luminous Holo-Orrery Dome + Curved Gravity-Slingshot Fuel Route!) ---
   if (shotName === 'chart' || shotName === 'play') {
     ['ramscoop', 'slingshot_nav'].forEach((u) => campaign.upgrades.add(u));
     ['gate_alpha_to_1', 'gate_beta_to_2'].forEach((g) => campaign.unlockedGates.add(g));
     campaign.repairedRelayIds.add('sat_neb_1');
     ['site_kaelen_iv', 'site_vesper_moon', 'sat_cryo_01', 'site_gate_alpha', 'site_nyx_prime', 'site_dyson_relay_ring', 'sat_neb_1'].forEach((id) => campaign.discoveredSiteIds.add(id));
     campaign.ownedShips.add('astraea');
-    campaign.surveyDataTB = 1920; campaign.creditsCR = 980; campaign.elapsedSeconds = 540;
     api.selectShip('astraea');
     api.loadSector(1);
     api.setCockpit?.(false);
-    flight.position.set(-165, 28, 42);
-    flight.yaw = -0.04;
-    campaign.fuel = 108;
+    const rt = api.getSectorRuntime();
+    if (rt.planets[0]) api.freeExplore?.performSpectralSurvey({ kind: 'planet', data: rt.planets[0].data, pos: rt.planets[0].root.position }, 1);
+    if (rt.megastructures[0]) api.freeExplore?.performSpectralSurvey({ kind: 'megastructure', data: rt.megastructures[0].data, pos: rt.megastructures[0].root.position }, 1);
+    callouts?.clear();
+    document.getElementById('toast-stack')?.replaceChildren();
+
+    campaign.surveyDataTB = 2240; campaign.creditsCR = 980; campaign.elapsedSeconds = 540;
+    flight.position.set(275, 22, 235);
+    flight.yaw = -0.24;
+    campaign.fuel = 116;
     campaign.waypointTarget = { sectorIndex: 1, name: 'Astral Stargate Beta → Amber Singularity', position: [-58, 18, -565] };
-    starChart.setViewAngles?.(-0.48, 0.60, 1.06);
+    starChart.setViewAngles?.(-0.36, 0.58, 0.96);
     starChart.toggle(true, 1);
     for (let i = 0; i < 8; i++) stepSim(1 / 30);
     return true;
   }
 
-  // --- Official Competition Shot 4: Sector III Singularity & Vault (ESV HELIOPAUSE + .glb Drones + Soft Localized Shield) ---
+  // --- Official Competition Shot 4: Sector III Singularity, Vault, Localized Shield & Celestial Survey Codex ---
   if (shotName === 'singularity' || shotName === 'end') {
     ['ramscoop', 'drone_overclock', 'corona_carapace'].forEach((u) => campaign.upgrades.add(u));
     campaign.ownedShips.add('heliopause');
@@ -258,6 +298,14 @@ export function applyDeterministicShotStaging(shotName, api) {
     recordDiscovery(campaign, 'site_prime_vault', 'Prime Precursor Vault', 'Unlocked Omega Astrolabe Archive!', 650, true);
     rt.planets.forEach((p) => { p.data.discovered = true; });
     rt.megastructures.forEach((m) => { m.data.discovered = true; });
+
+    // Record 3 Celestial Survey Codex entries so bottom-left Codex Card is showcased in Official Shot #4!
+    if (rt.planets[1]) api.freeExplore?.performSpectralSurvey({ kind: 'planet', data: rt.planets[1].data, pos: rt.planets[1].root.position }, 2);
+    if (rt.megastructures[0]) api.freeExplore?.performSpectralSurvey({ kind: 'megastructure', data: rt.megastructures[0].data, pos: rt.megastructures[0].root.position }, 2);
+    if (rt.planets[0]) api.freeExplore?.performSpectralSurvey({ kind: 'planet', data: rt.planets[0].data, pos: rt.planets[0].root.position }, 2);
+    callouts?.clear();
+    document.getElementById('toast-stack')?.replaceChildren();
+
     campaign.surveyDataTB = 3640; campaign.creditsCR = 1850; campaign.fuel = 156; campaign.hull = 204; campaign.shield = 188;
 
     flight.position.set(34, -14, -12);

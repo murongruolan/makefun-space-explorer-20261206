@@ -3,9 +3,8 @@ import * as THREE from 'three';
 import { ORE_TYPES, DRONE_TYPES, PLAYABLE_SHIPS, SHIP_UPGRADES } from './config.js';
 import { TOTAL_DISCOVERY_SITES } from './discoveries.js';
 
-const tmpHudProj = new THREE.Vector3();
-
 export function createExpeditionHudController(callbacks) {
+  const tmpHudProj = new THREE.Vector3();
   const $ = (id) => document.getElementById(id);
   const elShipName = $('hud-ship-name'), elShipRole = $('hud-ship-role');
   const elShieldText = $('hud-shield-text'), elShieldFill = $('hud-shield-fill');
@@ -42,8 +41,13 @@ export function createExpeditionHudController(callbacks) {
   const elFittingOverlay = $('fitting-overlay');
   const elWarehouseList = $('fitting-warehouse-list'), elWarehouseCount = $('fit-warehouse-count');
   const elFittingRingDrop = $('fitting-ring-dropzone'), elFittingRingCanvas = $('fitting-ring-canvas');
+  const elFitTopPill = $('fit-ring-top-pill'), elFitBotPill = $('fit-ring-bot-pill');
   const elFittingSlotNodes = $('fitting-slot-nodes'), elFittingStatsBody = $('fitting-stats-body');
   const ringCtx = elFittingRingCanvas ? elFittingRingCanvas.getContext('2d') : null;
+
+  const elCockpitScanCard = $('cockpit-scan-card'), elCscanGain = $('cscan-gain');
+  const elCscanTitle = $('cscan-title'), elCscanComp = $('cscan-comp'), elCscanClue = $('cscan-clue');
+  const elCscanWave = $('cockpit-scan-wave'), cscanCtx = elCscanWave ? elCscanWave.getContext('2d') : null;
 
   const btnUndock = $('btn-undock'), btnUndockFit = $('btn-undock-fit');
   const btnStationFreeMode = $('btn-station-freemode');
@@ -163,12 +167,63 @@ export function createExpeditionHudController(callbacks) {
     ringCtx.strokeStyle = '#ffd55e';
     ringCtx.beginPath(); ringCtx.arc(cx, cy, 138, startR, startR + span * shdFrac); ringCtx.stroke();
 
-    ringCtx.fillStyle = '#8cb6cc';
-    ringCtx.font = '700 11px "Segoe UI", sans-serif';
-    ringCtx.textAlign = 'center';
-    ringCtx.fillText(`BANDWIDTH ${bwUsed}/${bwMax} Mbit/s`, cx, cy - 96);
-    ringCtx.fillStyle = '#ffd86b';
-    ringCtx.fillText(`${spec.name} · ${spec.maxDrones} SLOTS`, cx, cy + 174);
+    if (elFitTopPill) elFitTopPill.textContent = `BANDWIDTH ${bwUsed} / ${bwMax} Mbit/s`;
+    if (elFitBotPill) elFitBotPill.textContent = `${spec.name} · ${spec.maxDrones} SLOTS`;
+  }
+
+  function drawSpectrometerWaveform(phase = 0.0, palette = 'violet') {
+    if (!cscanCtx || !elCscanWave) return;
+    const w = elCscanWave.width, h = elCscanWave.height;
+    cscanCtx.clearRect(0, 0, w, h);
+    cscanCtx.strokeStyle = 'rgba(110, 210, 238, 0.14)';
+    cscanCtx.lineWidth = 1;
+    for (let x = 24; x < w; x += 32) { cscanCtx.beginPath(); cscanCtx.moveTo(x, 0); cscanCtx.lineTo(x, h); cscanCtx.stroke(); }
+    for (let y = 11; y < h; y += 11) { cscanCtx.beginPath(); cscanCtx.moveTo(0, y); cscanCtx.lineTo(w, y); cscanCtx.stroke(); }
+
+    const peaks = [
+      [0.16, 0.72, 0.035, 'SiO₂'],
+      [0.39, 0.90, 0.042, 'Pt-Ir'],
+      [0.64, 0.66, 0.032, 'D₂'],
+      [0.84, 0.85, 0.038, 'Φ-KEY'],
+    ];
+    const grad = cscanCtx.createLinearGradient(0, 0, w, 0);
+    if (palette === 'violet') {
+      grad.addColorStop(0.0, '#62f2ff');
+      grad.addColorStop(0.45, '#d484ff');
+      grad.addColorStop(1.0, '#ffd468');
+    } else {
+      grad.addColorStop(0.0, '#5ef0ff');
+      grad.addColorStop(0.55, '#7af5c8');
+      grad.addColorStop(1.0, '#ffd268');
+    }
+
+    cscanCtx.beginPath();
+    for (let x = 0; x <= w; x += 2) {
+      const u = x / w;
+      let amp = 0.08 + 0.05 * Math.sin(u * 38 + phase);
+      for (const [pk, ph, pw] of peaks) {
+        amp += ph * Math.exp(-Math.pow((u - pk) / pw, 2));
+      }
+      const py = h - 4 - Math.min(h - 9, amp * (h - 10));
+      if (x === 0) cscanCtx.moveTo(x, py); else cscanCtx.lineTo(x, py);
+    }
+    cscanCtx.strokeStyle = grad;
+    cscanCtx.lineWidth = 2.2;
+    cscanCtx.stroke();
+
+    cscanCtx.lineTo(w, h - 2); cscanCtx.lineTo(0, h - 2); cscanCtx.closePath();
+    const fillG = cscanCtx.createLinearGradient(0, 4, 0, h);
+    fillG.addColorStop(0, palette === 'violet' ? 'rgba(202, 126, 255, 0.34)' : 'rgba(98, 240, 255, 0.30)');
+    fillG.addColorStop(1, 'rgba(8, 20, 34, 0.02)');
+    cscanCtx.fillStyle = fillG;
+    cscanCtx.fill();
+
+    cscanCtx.font = '700 8.5px Consolas, "Segoe UI", monospace';
+    cscanCtx.fillStyle = '#d8f2ff';
+    cscanCtx.textAlign = 'center';
+    for (const [pk, , , tag] of peaks) {
+      cscanCtx.fillText(tag, pk * w, 10);
+    }
   }
 
   function rebuildFittingView(campaign) {
@@ -509,6 +564,18 @@ export function createExpeditionHudController(callbacks) {
   let inObservatoryMode = false;
   let obsBadgeTimer = null;
   let lastCodexCount = -1;
+  let cockpitScanPinned = false;
+  let cockpitScanLastKey = '';
+
+  function setCockpitScanAnswer({ title, gain, comp, clue, palette = 'violet', phase = 0.6, pin = false }) {
+    if (elCscanTitle && title) elCscanTitle.textContent = title;
+    if (elCscanGain && gain) elCscanGain.textContent = gain;
+    if (elCscanComp && comp) elCscanComp.textContent = comp;
+    if (elCscanClue && clue) elCscanClue.textContent = clue;
+    drawSpectrometerWaveform(phase, palette);
+    cockpitScanPinned = Boolean(pin);
+    elCockpitScanCard?.classList.toggle('hidden', !inCockpitView);
+  }
 
   return {
     get isStationOpen() { return dockedOpen; },
@@ -516,6 +583,7 @@ export function createExpeditionHudController(callbacks) {
     get activeStationTab() { return activeStationTab; },
     showToast,
     switchStationTab,
+    setCockpitScanAnswer,
     setObservatoryMode(flag) {
       inObservatoryMode = Boolean(flag);
       elOverlay?.classList.toggle('hidden', dockedOpen || inObservatoryMode);
@@ -558,6 +626,8 @@ export function createExpeditionHudController(callbacks) {
     setCockpitMode(inCockpit) {
       inCockpitView = Boolean(inCockpit);
       cornerPanels.forEach((p) => p?.classList.toggle('hidden', inCockpitView));
+      if (elCodexToast) elCodexToast.classList.toggle('hidden', inCockpitView || !(lastCampaignRef?.celestialCodex?.size > 0));
+      if (elCockpitScanCard && !inCockpitView) elCockpitScanCard.classList.add('hidden');
       elFlightReadout?.classList.toggle('hidden', inCockpitView);
       elControlsStrip?.classList.toggle('hidden', inCockpitView);
     },
@@ -672,6 +742,27 @@ export function createExpeditionHudController(callbacks) {
       renderMiniGravityRadar(flight, sectorRuntime, combatSystem);
     },
     renderScanLockReticles(activeLocks, shipPos, camera) {
+      if (inCockpitView && elCockpitScanCard && !cockpitScanPinned) {
+        if (activeLocks && activeLocks.length > 0) {
+          const lead = activeLocks[0];
+          const key = `${lead.label}:${lead.yieldTag}`;
+          if (key !== cockpitScanLastKey) {
+            cockpitScanLastKey = key;
+            setCockpitScanAnswer({
+              title: lead.label.toUpperCase(),
+              gain: lead.yieldTag || '+185 TB',
+              comp: `RANGE ${Math.round(shipPos.distanceTo(lead.pos))}m · SPECTRAL LOCK CONFIRMED`,
+              clue: '★ TELEMETRY SYNCED TO ASTROMETRIC LOG',
+              palette: lastCampaignRef?.currentSector === 1 ? 'violet' : 'cyan',
+              phase: shipPos.x * 0.05,
+              pin: false,
+            });
+          }
+          elCockpitScanCard.classList.remove('hidden');
+        } else {
+          elCockpitScanCard.classList.add('hidden');
+        }
+      }
       for (let i = 0; i < reticleEls.length; i++) {
         const el = reticleEls[i], lock = activeLocks[i];
         if (!lock) { el.classList.add('hidden'); continue; }

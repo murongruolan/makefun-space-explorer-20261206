@@ -4,60 +4,8 @@ import * as THREE from 'three';
 import { TOTAL_DISCOVERY_SITES } from '../discoveries.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from '../modelRegistry.js';
 
-const MAX_HOLO_BLIPS = 16;
-
-function buildProceduralCabinEnv(renderer, scene) {
-  if (!renderer) return;
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envScene = new THREE.Scene();
-    const skyGeo = new THREE.SphereGeometry(12, 24, 16);
-    const pos = skyGeo.attributes.position, cols = new Float32Array(pos.count * 3);
-    const cTop = new THREE.Color(0x36628c), cMid = new THREE.Color(0x28384a), cBot = new THREE.Color(0x1b4254);
-    const tmp = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const ny = pos.getY(i) / 12;
-      if (ny >= 0) tmp.copy(cMid).lerp(cTop, Math.pow(ny, 0.7));
-      else tmp.copy(cMid).lerp(cBot, Math.min(1, -ny * 1.4));
-      cols[i * 3] = tmp.r; cols[i * 3 + 1] = tmp.g; cols[i * 3 + 2] = tmp.b;
-    }
-    skyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    envScene.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-
-    // Specular overhead cabin light strips & warm/cyan lower console bounce pads for metallic bevel highlights
-    const addGlowPad = (w, h, colHex, x, y, z, rx = 0, ry = 0) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: colHex, side: THREE.DoubleSide }));
-      m.position.set(x, y, z); m.rotation.set(rx, ry, 0); envScene.add(m);
-    };
-    addGlowPad(6.5, 0.9, 0x9ce8ff, -3.2, 5.5, -2.5, Math.PI / 2, 0);
-    addGlowPad(6.5, 0.9, 0x9ce8ff, 3.2, 5.5, -2.5, Math.PI / 2, 0);
-    addGlowPad(5.0, 2.5, 0x3ac8e8, -3.2, -3.2, -4.5, -0.6, 0.4);
-    addGlowPad(5.0, 2.5, 0x3ac8e8, 3.2, -3.2, -4.5, -0.6, -0.4);
-    addGlowPad(3.6, 2.2, 0xf2a852, 0, -3.5, -4.2, -0.7, 0);
-
-    const rt = pmrem.fromScene(envScene, 0.045);
-    scene.environment = rt.texture;
-    scene.environmentIntensity = 0.96;
-    pmrem.dispose();
-  } catch {}
-}
-
-function makeCircleLine(radius, segs, hex, opacity, axis = 'xy') {
-  const pts = [];
-  for (let i = 0; i < segs; i++) {
-    const a = (i / segs) * Math.PI * 2, c = Math.cos(a) * radius, s = Math.sin(a) * radius;
-    if (axis === 'xz') pts.push(c, 0, s);
-    else if (axis === 'yz') pts.push(0, c, s);
-    else pts.push(c, s, 0);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  return new THREE.LineLoop(g, new THREE.LineBasicMaterial({
-    color: hex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-}
-
 export function createBridgeCockpitRig(renderer = null) {
+  const MAX_HOLO_BLIPS = 16;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.04, 28);
   buildProceduralCabinEnv(renderer, scene);
@@ -887,4 +835,54 @@ export function createBridgeCockpitRig(renderer = null) {
       }
     },
   };
+}
+
+function buildProceduralCabinEnv(renderer, scene) {
+  if (!renderer) return;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    const skyGeo = new THREE.SphereGeometry(12, 24, 16);
+    const pos = skyGeo.attributes.position, cols = new Float32Array(pos.count * 3);
+    const cTop = new THREE.Color(0x36628c), cMid = new THREE.Color(0x28384a), cBot = new THREE.Color(0x1b4254);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const ny = pos.getY(i) / 12;
+      if (ny >= 0) tmp.copy(cMid).lerp(cTop, Math.pow(ny, 0.7));
+      else tmp.copy(cMid).lerp(cBot, Math.min(1, -ny * 1.4));
+      cols[i * 3] = tmp.r; cols[i * 3 + 1] = tmp.g; cols[i * 3 + 2] = tmp.b;
+    }
+    skyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    envScene.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+
+    const addGlowPad = (w, h, colHex, x, y, z, rx = 0, ry = 0) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: colHex, side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.rotation.set(rx, ry, 0); envScene.add(m);
+    };
+    addGlowPad(6.5, 0.9, 0x9ce8ff, -3.2, 5.5, -2.5, Math.PI / 2, 0);
+    addGlowPad(6.5, 0.9, 0x9ce8ff, 3.2, 5.5, -2.5, Math.PI / 2, 0);
+    addGlowPad(5.0, 2.5, 0x3ac8e8, -3.2, -3.2, -4.5, -0.6, 0.4);
+    addGlowPad(5.0, 2.5, 0x3ac8e8, 3.2, -3.2, -4.5, -0.6, -0.4);
+    addGlowPad(3.6, 2.2, 0xf2a852, 0, -3.5, -4.2, -0.7, 0);
+
+    const rt = pmrem.fromScene(envScene, 0.045);
+    scene.environment = rt.texture;
+    scene.environmentIntensity = 0.96;
+    pmrem.dispose();
+  } catch {}
+}
+
+function makeCircleLine(radius, segs, hex, opacity, axis = 'xy') {
+  const pts = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2, c = Math.cos(a) * radius, s = Math.sin(a) * radius;
+    if (axis === 'xz') pts.push(c, 0, s);
+    else if (axis === 'yz') pts.push(0, c, s);
+    else pts.push(c, s, 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return new THREE.LineLoop(g, new THREE.LineBasicMaterial({
+    color: hex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
 }

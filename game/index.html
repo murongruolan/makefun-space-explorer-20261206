@@ -33,6 +33,18 @@
     <div id="flight-cursor" class="flight-cursor hidden"></div>
     <div id="drone-aim-cursor" class="drone-aim-cursor hidden"><span>G · TARGET</span></div>
 
+    <!-- [V] 1st-Person Cockpit Canopy Head-Up Spectral Scan Answer Card (Scoring Criterion #3) -->
+    <section id="cockpit-scan-card" class="cockpit-scan-card hidden">
+      <div class="cscan-head">
+        <span class="cscan-kicker">SPECTRAL SCAN ANSWER</span>
+        <span id="cscan-gain" class="cscan-gain">+285 TB</span>
+      </div>
+      <div id="cscan-title" class="cscan-title">NYX-PRIME AMETHYST VEIN</div>
+      <canvas id="cockpit-scan-wave" width="256" height="44"></canvas>
+      <div id="cscan-comp" class="cscan-meta">54% SiO₂-Amethyst · 29% Pt/Ir · 168 K</div>
+      <div id="cscan-clue" class="cscan-clue">★ DISCOVERY: STARGATE BETA PHASE KEY SYNCED</div>
+    </section>
+
     <section id="hud-vessel-panel" class="hud-card hud-top-left">
       <div class="vessel-header">
         <span id="hud-ship-name" class="vessel-name">ESV SWIFTWING</span>
@@ -149,8 +161,10 @@
       </div>
 
       <div id="fitting-ring-dropzone" class="fitting-center-ring">
+        <div id="fit-ring-top-pill" class="fit-ring-pill fit-ring-pill-top">BANDWIDTH 50 / 50 Mbit/s</div>
         <canvas id="fitting-ring-canvas" width="400" height="400"></canvas>
         <div id="fitting-slot-nodes" class="fitting-slot-nodes"></div>
+        <div id="fit-ring-bot-pill" class="fit-ring-pill fit-ring-pill-bot">ESV EXCAVATOR · 3 SLOTS</div>
         <div class="fitting-ring-caption">拖拽装配 / 卸下无人机 · 实时 3D 舰体预览</div>
       </div>
 

@@ -3,10 +3,6 @@
 import * as THREE from 'three';
 import { GAME_CONFIG } from './config.js';
 
-const tmpVecA = new THREE.Vector3();
-const tmpVecB = new THREE.Vector3();
-const tmpForward = new THREE.Vector3();
-
 export function createFlightState(shipSpec, spawnPos = [0, 12, 220], spawnYaw = 0) {
   return {
     position: new THREE.Vector3(spawnPos[0], spawnPos[1], spawnPos[2]),
@@ -48,6 +44,10 @@ export function createFlightState(shipSpec, spawnPos = [0, 12, 220], spawnYaw = 
     cockpitMode: false,
   };
 }
+
+const tmpVecA = new THREE.Vector3();
+const tmpVecB = new THREE.Vector3();
+const tmpForward = new THREE.Vector3();
 
 export function applyPlayerShipDamage(campaign, flight, amount, elapsed = 0, hitWorldPos = null, attackerId = null) {
   if (amount <= 0) return { shieldAbsorbed: 0, hullDamaged: 0 };

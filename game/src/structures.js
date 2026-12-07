@@ -4,94 +4,6 @@ import { createSeededRng } from './rng.js';
 import { createRadialGlowSprite, sharedShipRimUniform } from './shipMesh.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
 
-let stationMatCache = null;
-
-function addStructRim(mat, key) {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimColor = sharedShipRimUniform;
-    shader.fragmentShader = `uniform vec3 uRimColor;\n` + shader.fragmentShader.replace(
-      '#include <tonemapping_fragment>',
-      `gl_FragColor.rgb += uRimColor * pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.8) * 0.48;\n#include <tonemapping_fragment>`
-    );
-  };
-  mat.customProgramCacheKey = () => `struct_${key}`;
-  return mat;
-}
-
-function getStationMaterials() {
-  if (stationMatCache) return stationMatCache;
-  const size = 1024, colC = document.createElement('canvas'), bmpC = document.createElement('canvas'), emiC = document.createElement('canvas');
-  colC.width = bmpC.width = emiC.width = colC.height = bmpC.height = emiC.height = size;
-  const col = colC.getContext('2d'), bmp = bmpC.getContext('2d'), emi = emiC.getContext('2d');
-  const rng = createSeededRng(8088);
-
-  col.fillStyle = '#38414d'; col.fillRect(0, 0, size, size);
-  col.fillStyle = '#222831'; col.fillRect(0, 0, size, 156); col.fillRect(0, 868, size, 156);
-  bmp.fillStyle = '#808080'; bmp.fillRect(0, 0, size, size);
-  emi.fillStyle = '#000000'; emi.fillRect(0, 0, size, size);
-
-  // Clean low-saturation architectural armor plates (zero noisy speckle!)
-  for (let py = 160; py < 860; py += 140) {
-    for (let px = 0; px < size; px += 256) {
-      col.fillStyle = ((px + py) % 512 === 0) ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
-      col.fillRect(px + 4, py + 4, 248, 132);
-    }
-  }
-  col.strokeStyle = 'rgba(14, 18, 24, 0.72)'; col.lineWidth = 4;
-  bmp.strokeStyle = '#484848'; bmp.lineWidth = 4;
-  for (let x = 256; x < size; x += 256) {
-    for (const g of [col, bmp]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, size); g.stroke(); }
-  }
-
-  // Crisp, bold horizontal multi-deck #ffd9a0 warm-gold living-quarter window bands (HDR soft bloom!)
-  for (const wy of [224, 336, 496, 616, 756]) {
-    for (const g of [col, bmp]) { g.beginPath(); g.moveTo(0, wy - 18); g.lineTo(size, wy - 18); g.stroke(); }
-    for (let x = 20; x < size - 36; x += 48) {
-      const roll = rng.next();
-      col.fillStyle = '#121821'; col.fillRect(x - 2, wy - 2, 34, 14);
-      if (roll > 0.16) {
-        const br = 0.72 + rng.next() * 0.28;
-        emi.fillStyle = roll > 0.92
-          ? `rgb(${Math.round(145 * br)},${Math.round(230 * br)},${Math.round(255 * br)})`
-          : `rgb(${Math.round(255 * br)},${Math.round(217 * br)},${Math.round(156 * br)})`;
-        emi.fillRect(x, wy, 30, 10);
-      }
-    }
-  }
-
-  // Deep mirror-blue gridded photovoltaic solar array canvas
-  const solC = document.createElement('canvas'); solC.width = solC.height = 512;
-  const sol = solC.getContext('2d');
-  sol.fillStyle = '#0d2342'; sol.fillRect(0, 0, 512, 512);
-  sol.strokeStyle = 'rgba(110, 175, 235, 0.36)'; sol.lineWidth = 2;
-  for (let i = 0; i <= 512; i += 32) {
-    sol.beginPath(); sol.moveTo(i, 0); sol.lineTo(i, 512); sol.stroke();
-    sol.beginPath(); sol.moveTo(0, i); sol.lineTo(512, i); sol.stroke();
-  }
-  sol.strokeStyle = 'rgba(210, 235, 255, 0.55)'; sol.lineWidth = 4;
-  sol.beginPath(); sol.moveTo(0, 256); sol.lineTo(512, 256); sol.stroke();
-
-  const mkTex = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  stationMatCache = {
-    hullMat: addStructRim(new THREE.MeshStandardMaterial({
-      map: mkTex(colC, true), bumpMap: mkTex(bmpC, false), bumpScale: 0.04,
-      emissive: new THREE.Color(0xffffff), emissiveMap: mkTex(emiC, true), emissiveIntensity: 2.75,
-      metalness: 0.74, roughness: 0.36, side: THREE.DoubleSide,
-    }), 'ark_hull'),
-    darkTrim: addStructRim(new THREE.MeshStandardMaterial({ color: 0x22272f, metalness: 0.85, roughness: 0.32, side: THREE.DoubleSide }), 'ark_trim'),
-    tankMat: addStructRim(new THREE.MeshStandardMaterial({ color: 0xb6bec7, metalness: 0.68, roughness: 0.34 }), 'ark_tank'),
-    solarMat: new THREE.MeshStandardMaterial({ map: mkTex(solC, true), emissive: 0x061428, emissiveIntensity: 0.25, metalness: 0.92, roughness: 0.12, side: THREE.DoubleSide }),
-    goldFoilMat: new THREE.MeshStandardMaterial({ color: 0xb88b3c, metalness: 0.90, roughness: 0.24, side: THREE.DoubleSide }),
-    // Smooth dark obsidian Precursor material (roughness 0.18, zero flatShading) + crisp cyan-gold energy inlays
-    obsidianMat: addStructRim(new THREE.MeshStandardMaterial({ color: 0x0b0e14, metalness: 0.88, roughness: 0.18, side: THREE.DoubleSide }), 'obsidian'),
-    precursorCyanMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.25, 2.65), toneMapped: false }),
-    precursorGoldMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.35, 1.55, 0.55), toneMapped: false }),
-  };
-  return stationMatCache;
-}
-
-function addS(parent, geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
-
 // 1. Orbital Sanctuary Station — The Meridian Ark (H = 410m, Twin Box-Section Habitat Rings +Approach Lights +4 Shuttles)
 export function buildMeridianArkStation(stationSpec) {
   const mats = getStationMaterials();
@@ -353,4 +265,86 @@ export function buildPrecursorMegastructure(siteSpec) {
   }
 
   return { root, data: siteSpec, update(dt) { for (const m of movers) m.mesh.rotation[m.axis] += m.speed * dt; } };
+}
+
+function addS(parent, geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
+
+function addStructRim(mat, key) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = sharedShipRimUniform;
+    shader.fragmentShader = `uniform vec3 uRimColor;\n` + shader.fragmentShader.replace(
+      '#include <tonemapping_fragment>',
+      `gl_FragColor.rgb += uRimColor * pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.8) * 0.48;\n#include <tonemapping_fragment>`
+    );
+  };
+  mat.customProgramCacheKey = () => `struct_${key}`;
+  return mat;
+}
+
+function getStationMaterials() {
+  if (getStationMaterials.cache) return getStationMaterials.cache;
+  const size = 1024, colC = document.createElement('canvas'), bmpC = document.createElement('canvas'), emiC = document.createElement('canvas');
+  colC.width = bmpC.width = emiC.width = colC.height = bmpC.height = emiC.height = size;
+  const col = colC.getContext('2d'), bmp = bmpC.getContext('2d'), emi = emiC.getContext('2d');
+  const rng = createSeededRng(8088);
+
+  col.fillStyle = '#38414d'; col.fillRect(0, 0, size, size);
+  col.fillStyle = '#222831'; col.fillRect(0, 0, size, 156); col.fillRect(0, 868, size, 156);
+  bmp.fillStyle = '#808080'; bmp.fillRect(0, 0, size, size);
+  emi.fillStyle = '#000000'; emi.fillRect(0, 0, size, size);
+
+  for (let py = 160; py < 860; py += 140) {
+    for (let px = 0; px < size; px += 256) {
+      col.fillStyle = ((px + py) % 512 === 0) ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+      col.fillRect(px + 4, py + 4, 248, 132);
+    }
+  }
+  col.strokeStyle = 'rgba(14, 18, 24, 0.72)'; col.lineWidth = 4;
+  bmp.strokeStyle = '#484848'; bmp.lineWidth = 4;
+  for (let x = 256; x < size; x += 256) {
+    for (const g of [col, bmp]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, size); g.stroke(); }
+  }
+
+  for (const wy of [224, 336, 496, 616, 756]) {
+    for (const g of [col, bmp]) { g.beginPath(); g.moveTo(0, wy - 18); g.lineTo(size, wy - 18); g.stroke(); }
+    for (let x = 20; x < size - 36; x += 48) {
+      const roll = rng.next();
+      col.fillStyle = '#121821'; col.fillRect(x - 2, wy - 2, 34, 14);
+      if (roll > 0.16) {
+        const br = 0.72 + rng.next() * 0.28;
+        emi.fillStyle = roll > 0.92
+          ? `rgb(${Math.round(145 * br)},${Math.round(230 * br)},${Math.round(255 * br)})`
+          : `rgb(${Math.round(255 * br)},${Math.round(217 * br)},${Math.round(156 * br)})`;
+        emi.fillRect(x, wy, 30, 10);
+      }
+    }
+  }
+
+  const solC = document.createElement('canvas'); solC.width = solC.height = 512;
+  const sol = solC.getContext('2d');
+  sol.fillStyle = '#0d2342'; sol.fillRect(0, 0, 512, 512);
+  sol.strokeStyle = 'rgba(110, 175, 235, 0.36)'; sol.lineWidth = 2;
+  for (let i = 0; i <= 512; i += 32) {
+    sol.beginPath(); sol.moveTo(i, 0); sol.lineTo(i, 512); sol.stroke();
+    sol.beginPath(); sol.moveTo(0, i); sol.lineTo(512, i); sol.stroke();
+  }
+  sol.strokeStyle = 'rgba(210, 235, 255, 0.55)'; sol.lineWidth = 4;
+  sol.beginPath(); sol.moveTo(0, 256); sol.lineTo(512, 256); sol.stroke();
+
+  const mkTex = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  getStationMaterials.cache = {
+    hullMat: addStructRim(new THREE.MeshStandardMaterial({
+      map: mkTex(colC, true), bumpMap: mkTex(bmpC, false), bumpScale: 0.04,
+      emissive: new THREE.Color(0xffffff), emissiveMap: mkTex(emiC, true), emissiveIntensity: 2.75,
+      metalness: 0.74, roughness: 0.36, side: THREE.DoubleSide,
+    }), 'ark_hull'),
+    darkTrim: addStructRim(new THREE.MeshStandardMaterial({ color: 0x22272f, metalness: 0.85, roughness: 0.32, side: THREE.DoubleSide }), 'ark_trim'),
+    tankMat: addStructRim(new THREE.MeshStandardMaterial({ color: 0xb6bec7, metalness: 0.68, roughness: 0.34 }), 'ark_tank'),
+    solarMat: new THREE.MeshStandardMaterial({ map: mkTex(solC, true), emissive: 0x061428, emissiveIntensity: 0.25, metalness: 0.92, roughness: 0.12, side: THREE.DoubleSide }),
+    goldFoilMat: new THREE.MeshStandardMaterial({ color: 0xb88b3c, metalness: 0.90, roughness: 0.24, side: THREE.DoubleSide }),
+    obsidianMat: addStructRim(new THREE.MeshStandardMaterial({ color: 0x0b0e14, metalness: 0.88, roughness: 0.18, side: THREE.DoubleSide }), 'obsidian'),
+    precursorCyanMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.25, 2.65), toneMapped: false }),
+    precursorGoldMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.35, 1.55, 0.55), toneMapped: false }),
+  };
+  return getStationMaterials.cache;
 }

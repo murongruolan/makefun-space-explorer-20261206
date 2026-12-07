@@ -5,30 +5,6 @@ import { createRadialGlowSprite } from './shipMesh.js';
 import { createRealisticPlanetAssembly } from './render/planetShader.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
 
-function createSlingshotCorridorRing(slingshotRadius, tintHex = 0x56eeff) {
-  const pts = [];
-  for (let i = 0; i < 64; i += 2) {
-    for (let s = 0; s < 2; s++) {
-      const a0 = ((i + s * 0.45) / 64) * Math.PI * 2, a1 = ((i + (s + 1) * 0.45) / 64) * Math.PI * 2;
-      pts.push(Math.cos(a0) * slingshotRadius, 0, Math.sin(a0) * slingshotRadius, Math.cos(a1) * slingshotRadius, 0, Math.sin(a1) * slingshotRadius);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-    color: tintHex, transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-}
-
-function createSoftBeamMaterial(hexTop, hexCore, maxAlpha = 0.38) {
-  return new THREE.ShaderMaterial({
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { uColA: { value: new THREE.Color(hexTop) }, uColB: { value: new THREE.Color(hexCore) }, uAlpha: { value: maxAlpha }, uTime: { value: 0 } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `varying vec2 vUv; uniform vec3 uColA,uColB; uniform float uAlpha,uTime; void main(){ float across=1.0-abs(vUv.x*2.0-1.0), radial=pow(clamp(across,0.0,1.0),2.4), ends=smoothstep(0.0,0.22,vUv.y)*(1.0-smoothstep(0.55,1.0,vUv.y)), wisp=0.80+0.20*sin(vUv.y*18.0-uTime*4.2+vUv.x*6.28); gl_FragColor=vec4(mix(uColA,uColB,pow(across,2.0))*0.95,radial*ends*wisp*uAlpha); }`,
-  });
-}
-
 export function buildCelestialBodyMesh(spec, seed = 2026, sunDir = null) {
   const root = new THREE.Group();
   root.position.fromArray(spec.position);
@@ -517,4 +493,28 @@ export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
       }
     },
   };
+}
+
+function createSlingshotCorridorRing(slingshotRadius, tintHex = 0x56eeff) {
+  const pts = [];
+  for (let i = 0; i < 64; i += 2) {
+    for (let s = 0; s < 2; s++) {
+      const a0 = ((i + s * 0.45) / 64) * Math.PI * 2, a1 = ((i + (s + 1) * 0.45) / 64) * Math.PI * 2;
+      pts.push(Math.cos(a0) * slingshotRadius, 0, Math.sin(a0) * slingshotRadius, Math.cos(a1) * slingshotRadius, 0, Math.sin(a1) * slingshotRadius);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+    color: tintHex, transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+}
+
+function createSoftBeamMaterial(hexTop, hexCore, maxAlpha = 0.38) {
+  return new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { uColA: { value: new THREE.Color(hexTop) }, uColB: { value: new THREE.Color(hexCore) }, uAlpha: { value: maxAlpha }, uTime: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `varying vec2 vUv; uniform vec3 uColA,uColB; uniform float uAlpha,uTime; void main(){ float across=1.0-abs(vUv.x*2.0-1.0), radial=pow(clamp(across,0.0,1.0),2.4), ends=smoothstep(0.0,0.22,vUv.y)*(1.0-smoothstep(0.55,1.0,vUv.y)), wisp=0.80+0.20*sin(vUv.y*18.0-uTime*4.2+vUv.x*6.28); gl_FragColor=vec4(mix(uColA,uColB,pow(across,2.0))*0.95,radial*ends*wisp*uAlpha); }`,
+  });
 }
