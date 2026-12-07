@@ -235,8 +235,9 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         float amberCore = clamp(stA.z + stB.z * 0.45, 0.0, 1.0);
 
         float polarDark = smoothstep(1.42, 0.86, abs(lat));
-        float h = (zMacro * 0.42 + zMeso * 0.25 + zRibbon * 0.15 + silk * 0.18 + festoon) * (0.46 + 0.54 * polarDark) + stormH * 0.34;
-        return vec4(clamp(h, 0.12, 1.0), silk, eyeWall, amberCore);
+        float hRaw = (zMacro * 0.40 + zMeso * 0.24 + zRibbon * 0.14 + silk * 0.18 + festoon * 0.72) * (0.58 + 0.42 * polarDark) + stormH * 0.22;
+        float hSoft = 0.50 + (hRaw - 0.50) * 0.54;
+        return vec4(clamp(hSoft, 0.20, 0.86), silk, eyeWall * 0.62, amberCore * 0.55);
       }
 
       float heightField(vec3 n){
@@ -253,49 +254,50 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(uSunDir);
         float rawNdotL = dot(rawN, L);
+        float muV = clamp(dot(rawN, V), 0.0, 1.0);
         bool isGasMode = (uMode > 0.5 && uMode < 1.5);
         vec4 gasData = isGasMode ? evalGasAtmosphere(oN) : vec4(0.0);
         float h = isGasMode ? gasData.x : heightField(oN);
 
-        // Object-space 3D finite-difference surface/cloud-top relief (gaseous cloud-deck relief without crater harshness)
+        // Object-space 3D finite-difference relief (ultra-subtle <=0.14 matte cloud undulation on gas giants, crisp relief on rocky moons)
         vec3 ot1 = normalize(cross(oN, abs(oN.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
         vec3 ot2 = cross(oN, ot1);
-        float eps = isGasMode ? 0.0034 : 0.008;
+        float eps = isGasMode ? 0.0042 : 0.008;
         float hx = heightField(normalize(oN + ot1 * eps)) - h;
         float hy = heightField(normalize(oN + ot2 * eps)) - h;
         float bumpScale = isGasMode
-          ? (2.4 * smoothstep(0.08, 0.36, clamp(dot(rawN, V), 0.0, 1.0)) * smoothstep(0.06, 0.34, rawNdotL))
+          ? (0.14 * smoothstep(0.10, 0.42, muV) * smoothstep(0.08, 0.36, rawNdotL))
           : 15.0;
         N = normalize(rawN - normalize(vMat3 * (ot1 * hx + ot2 * hy + 1e-6)) * length(vec2(hx, hy)) * bumpScale);
 
         float NdotL = dot(N, L);
-        float day = smoothstep(-0.06, 0.16, NdotL);
+        float day = isGasMode ? smoothstep(-0.04, 0.22, rawNdotL) : smoothstep(-0.06, 0.16, NdotL);
         float term = exp(-pow((rawNdotL - 0.02) / 0.13, 2.0)) * smoothstep(-0.20, 0.10, NdotL);
 
         vec3 albedo;
         if (isGasMode) {
-          // Cassini Saturnian warm-cool contrast: deep Prussian blue-teal polar jets + warm ochre-amber & champagne-ivory ammonia bands!
+          // Converged matte atmospheric haze palette (peak <= 0.58, zero harsh white zebra bands, zero dark spots)
           float latBand = asin(clamp(oN.y, -0.999, 0.999));
           float eqWarmth = exp(-pow(latBand * 1.95, 2.0));
           float altWarmBand = (0.5 + 0.5 * cos(latBand * 12.5 + 0.35)) * smoothstep(1.18, 0.35, abs(latBand));
-          float warmMix = clamp(eqWarmth * 0.62 + altWarmBand * 0.48, 0.0, 0.92);
+          float warmMix = clamp(eqWarmth * 0.52 + altWarmBand * 0.34, 0.0, 0.78);
 
-          vec3 cDeepBlue  = uColLow * 0.78;
-          vec3 cCoolJet   = mix(uColLow, uColMid, 0.52);
-          vec3 cOchreBelt = mix(uColMid, vec3(0.76, 0.55, 0.33), 0.56 + 0.18 * eqWarmth);
-          vec3 cWarmCream = mix(uColHigh, vec3(0.95, 0.85, 0.67), 0.66);
-          vec3 cIvorySilk = mix(uColHigh, vec3(0.99, 0.94, 0.83), 0.74);
+          vec3 cDeepBelt  = mix(uColLow, uColMid, 0.24) * 0.86;
+          vec3 cSlateJet  = mix(uColLow, uColMid, 0.62);
+          vec3 cTaupeBelt = mix(uColMid, vec3(0.52, 0.43, 0.33), 0.44 + 0.14 * eqWarmth);
+          vec3 cHazeCream = mix(uColHigh * 0.76, vec3(0.60, 0.55, 0.47), 0.48);
+          vec3 cSoftSilk  = mix(uColHigh * 0.80, vec3(0.63, 0.59, 0.53), 0.52);
 
-          albedo = mix(cDeepBlue, cCoolJet, smoothstep(0.12, 0.36, h));
-          albedo = mix(albedo, mix(uColMid, cOchreBelt, warmMix), smoothstep(0.32, 0.56, h));
-          albedo = mix(albedo, mix(mix(uColMid, uColHigh, 0.55), cWarmCream, warmMix * 0.85), smoothstep(0.52, 0.75, h));
-          albedo = mix(albedo, mix(uColHigh, cIvorySilk, 0.55 + 0.38 * warmMix), smoothstep(0.72, 0.90, h));
+          albedo = mix(cDeepBelt, cSlateJet, smoothstep(0.20, 0.40, h));
+          albedo = mix(albedo, mix(uColMid * 0.92, cTaupeBelt, warmMix), smoothstep(0.36, 0.56, h));
+          albedo = mix(albedo, mix(mix(uColMid, uColHigh * 0.76, 0.50), cHazeCream, warmMix * 0.72), smoothstep(0.52, 0.72, h));
+          albedo = mix(albedo, mix(uColHigh * 0.78, cSoftSilk, 0.45 + 0.32 * warmMix), smoothstep(0.68, 0.86, h));
 
-          // Warm copper-ochre storm eye + bright champagne-ivory spiral eyewall arms (zero dark ink pits!)
-          vec3 cStormEye = mix(cCoolJet * 1.05, vec3(0.72, 0.46, 0.25), 0.62);
-          albedo = mix(albedo, cStormEye, gasData.w * 0.58);
-          float cirrusMask = clamp(smoothstep(0.74, 0.96, h) * (0.44 + 0.56 * gasData.y) + gasData.z * 0.82, 0.0, 1.0);
-          albedo = mix(albedo, cIvorySilk, cirrusMask * 0.84);
+          vec3 cStormEye = mix(cSlateJet * 1.04, vec3(0.50, 0.39, 0.28), 0.46);
+          albedo = mix(albedo, cStormEye, gasData.w * 0.42);
+          float cirrusMask = clamp(smoothstep(0.68, 0.88, h) * (0.40 + 0.60 * gasData.y) + gasData.z * 0.55, 0.0, 1.0);
+          albedo = mix(albedo, cSoftSilk, cirrusMask * 0.50);
+          albedo = min(albedo, vec3(0.58));
         } else {
           albedo = mix(uColLow, uColMid, smoothstep(0.26, 0.56, h));
           albedo = mix(albedo, uColHigh, smoothstep(0.56, 0.85, h));
@@ -317,23 +319,35 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
               if (rHit > uRingInner && rHit < uRingOuter) {
                 float rUv = (rHit - uRingInner) / (uRingOuter - uRingInner);
                 float rOpt = texture2D(uRingMap, vec2(rUv, 0.5)).a;
-                ringShadow = 1.0 - clamp(rOpt * 1.72, 0.0, 0.84);
+                ringShadow = 1.0 - clamp(rOpt * 1.72, 0.0, 0.86);
               }
             }
           }
         }
 
         vec3 H = normalize(L + V);
-        float specMask = uMode < 0.5 ? (1.0 - smoothstep(0.32, 0.46, h)) * 0.55 : (uMode > 2.5 ? 0.35 : 0.06);
+        float specMask = isGasMode ? 0.0 : (uMode < 0.5 ? (1.0 - smoothstep(0.32, 0.46, h)) * 0.45 : (uMode > 2.5 ? 0.24 : 0.05));
         float spec = pow(max(0.0, dot(N, H)), 42.0) * specMask * day * ringShadow;
 
-        vec3 lit = albedo * (0.004 + 0.94 * max(0.0, NdotL) * day * ringShadow) + vec3(1.0, 0.95, 0.88) * spec;
-        lit += vec3(0.95, 0.45, 0.16) * term * 0.22 * (0.4 + 0.6 * albedo) * (0.35 + 0.65 * ringShadow);
+        float nightFloor = isGasMode ? 0.0008 : 0.0018;
+        float diffCurve = isGasMode ? pow(max(0.0, NdotL), 0.94) : max(0.0, NdotL);
+        vec3 lit = albedo * (nightFloor + 0.92 * diffCurve * day * ringShadow) + vec3(1.0, 0.95, 0.88) * spec;
 
-        // Tight sun-masked Rayleigh limb scatter (pow 6.2, peak < 0.85 so cloud bands stay sharp, nightside stays 0.004 black)
-        float innerLimb = pow(1.0 - clamp(dot(rawN, V), 0.0, 1.0), 6.2);
-        float sunLimb = smoothstep(-0.08, 0.52, rawNdotL);
-        lit += mix(uAtmoCol, vec3(1.0, 0.58, 0.28), term * 0.38) * innerLimb * sunLimb * min(0.76, 0.64 * uAtmoInt);
+        if (isGasMode) {
+          // Physical Minnaert/Eddington atmospheric limb darkening + subtle same-hue Rayleigh scattering haze
+          lit *= mix(0.45, 1.0, pow(muV, 0.42));
+          vec3 sameHueHaze = mix(uColMid, uAtmoCol, 0.34) * 0.44;
+          float hazeWeight = (1.0 - pow(muV, 0.68)) * 0.30 * smoothstep(-0.02, 0.42, rawNdotL);
+          lit = mix(lit, sameHueHaze * (0.25 + 0.75 * max(0.0, rawNdotL)) * ringShadow, hazeWeight);
+        } else {
+          lit += vec3(0.85, 0.42, 0.16) * term * 0.16 * (0.4 + 0.6 * albedo) * (0.35 + 0.65 * ringShadow);
+        }
+
+        // Ultra-tight same-hue limb scatter (zero harsh neon outline, nightside stays <= 0.0015 deep-space black)
+        float innerLimb = pow(1.0 - muV, 6.8);
+        float sunLimb = smoothstep(0.0, 0.55, rawNdotL);
+        vec3 limbHue = mix(uColMid, uAtmoCol, 0.42);
+        lit += limbHue * innerLimb * sunLimb * (isGasMode ? 0.14 : min(0.26, 0.28 * uAtmoInt));
 
         // Night-side emissive lava fissures or sparse outpost light clusters
         float night = smoothstep(0.06, -0.22, rawNdotL);
@@ -378,10 +392,11 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
     group.add(cloudMesh);
   }
 
-  // 3. Sun-Side Outer Atmospheric Corona (x1.052, BackSide Additive — fades smoothly to 0 at outer edge!)
+  // 3. Sun-Side Thin Atmospheric Haze Corona (x1.022, same-hue soft fade — zero harsh neon rim!)
+  const cAtmoMatched = cMid.clone().lerp(cAtmo, 0.42);
   const atmoMat = new THREE.ShaderMaterial({
     transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { uColor: { value: cAtmo }, uSunDir: uSun, uIntensity: { value: atmoInt } },
+    uniforms: { uColor: { value: cAtmoMatched }, uSunDir: uSun, uIntensity: { value: atmoInt } },
     vertexShader: `
       varying vec3 vWorldN, vWorldPos;
       void main(){
@@ -396,16 +411,14 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         vec3 N = normalize(vWorldN);
         vec3 V = normalize(cameraPosition - vWorldPos);
         float NdotV = clamp(dot(-N, V), 0.0, 1.0);
-        float corona = pow(clamp(NdotV / 0.305, 0.0, 1.0), 2.85);
+        float corona = pow(clamp(NdotV / 0.205, 0.0, 1.0), 3.4);
         float ndl = dot(N, normalize(uSunDir));
-        float sunMask = smoothstep(-0.08, 0.52, ndl);
-        float termWarm = exp(-pow((ndl - 0.02) / 0.16, 2.0));
-        vec3 col = mix(uColor, vec3(1.0, 0.58, 0.28), termWarm * 0.35);
-        float peak = min(0.78, 0.72 * uIntensity);
-        gl_FragColor = vec4(col * corona * sunMask * peak, corona * sunMask * 0.72);
+        float sunMask = smoothstep(0.0, 0.58, ndl);
+        float peak = min(0.22, 0.24 * uIntensity);
+        gl_FragColor = vec4(uColor * corona * sunMask * peak, corona * sunMask * 0.24);
       }`,
   });
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.052, 56, 40), atmoMat));
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 1.022, 56, 40), atmoMat));
 
   // 4. Multi-Gap Planetary Ring with Real-Time Planet Sphere Eclipse Shadow!
   let ringMesh = null;
@@ -445,7 +458,7 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
           float along = dot(rel, L);
           float perp = length(rel - L * along);
           float shadow = along < 0.0 ? mix(0.002, 1.0, smoothstep(uPlanetRadius * 0.992, uPlanetRadius * 1.032, perp)) : 1.0;
-          gl_FragColor = vec4(tex.rgb * 1.02 * shadow, tex.a);
+          gl_FragColor = vec4(tex.rgb * 0.78 * shadow, tex.a);
         }`,
     });
     ringMesh = new THREE.Mesh(ringGeo, ringMat);

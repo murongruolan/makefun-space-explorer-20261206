@@ -199,8 +199,8 @@ export function applyDeterministicShotStaging(shotName, api) {
 
     const rt = api.getSectorRuntime();
     rt.stargates[1]?.ignite();
-    // Left-center through windshield: Ringed Nyx-Prime Amethyst Super-Earth
-    if (rt.planets[0]) rt.planets[0].root.position.set(-290, 128, -860);
+    // Keep foreground sector planet behind/abeam camera so ONLY colossal 1.7x half-offscreen ringed giant frames left windshield
+    if (rt.planets[0]) rt.planets[0].root.position.set(1680, 120, 460);
     // Center-right midground: Precursor Dyson Relay Monolith Ring
     if (rt.megastructures[0]) rt.megastructures[0].root.position.set(64, 68, -540);
     // Center-left foreground: Glowing Amethyst Crystal Vein Asteroid + Mining Drone cutting beam!
@@ -227,6 +227,7 @@ export function applyDeterministicShotStaging(shotName, api) {
     recordDiscovery(campaign, 'sat_neb_1', 'Telemetry Array Lyra-1', 'Synced Sector II crystal veins & Gate Beta key', 185, true);
     recordDiscovery(campaign, 'site_dyson_relay_ring', 'Precursor Dyson Relay Arc', 'Decoded ancient harmonic glyph lattice', 320, true);
     campaign.surveyDataTB = 2185; campaign.creditsCR = 940; campaign.fuel = 126;
+    campaign.unbankedDataTB = 760; campaign.expeditionWindowSec = 710;
 
     flight.position.set(0, 8, 12);
     flight.yaw = 0.05;
@@ -310,6 +311,7 @@ export function applyDeterministicShotStaging(shotName, api) {
     document.getElementById('toast-stack')?.replaceChildren();
 
     campaign.surveyDataTB = 3640; campaign.creditsCR = 1850; campaign.fuel = 156; campaign.hull = 204; campaign.shield = 188;
+    campaign.unbankedDataTB = 1140; campaign.expeditionWindowSec = 415;
 
     flight.position.set(34, -14, -12);
     flight.yaw = -0.11;

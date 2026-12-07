@@ -4,18 +4,21 @@ import { createSeededRng } from '../rng.js';
 
 const SECTOR_SKY_THEMES = [
   {
-    bgBase: '#02050a', nebPrimary: '#11354d', nebSecondary: '#1f536b', dustTint: '#010306',
-    sunColor: '#fff1d8', sunDir: [-0.33, 0.24, -0.91], galTilt: [0.42, 0.84, -0.34],
+    bgBase: '#020408', nebPrimary: '#0d293d', nebSecondary: '#183f54', dustTint: '#010205',
+    coreWarm: '#b87338', coreCool: '#6ec4c8',
+    sunColor: '#fff1d8', sunDir: [-0.52, 0.28, -0.806], galTilt: [0.42, 0.84, -0.34],
     rimColor: 0x2c688a, hemiSky: 0x1b425c, sunIntensity: 3.65,
   },
   {
-    bgBase: '#040208', nebPrimary: '#281340', nebSecondary: '#4a2057', dustTint: '#060208',
-    sunColor: '#dce6ff', sunDir: [0.46, 0.30, -0.84], galTilt: [-0.48, 0.81, 0.33],
+    bgBase: '#030207', nebPrimary: '#201036', nebSecondary: '#3b1947', dustTint: '#020105',
+    coreWarm: '#b5627d', coreCool: '#66a8c4',
+    sunColor: '#dce6ff', sunDir: [0.56, 0.31, -0.768], galTilt: [-0.48, 0.81, 0.33],
     rimColor: 0x56388a, hemiSky: 0x2e1b4d, sunIntensity: 3.45,
   },
   {
-    bgBase: '#060201', nebPrimary: '#3d1a0b', nebSecondary: '#5e2f12', dustTint: '#050201',
-    sunColor: '#ffb478', sunDir: [-0.45, 0.28, -0.85], galTilt: [0.31, 0.88, 0.36],
+    bgBase: '#040201', nebPrimary: '#2e1308', nebSecondary: '#4a220e', dustTint: '#020101',
+    coreWarm: '#c47432', coreCool: '#8c4320',
+    sunColor: '#ffb478', sunDir: [-0.48, 0.28, -0.83], galTilt: [0.31, 0.88, 0.36],
     rimColor: 0x8a441e, hemiSky: 0x47200e, sunIntensity: 3.85,
   },
 ];
@@ -94,7 +97,7 @@ export function buildDeepNebulaAndStars(sectorIndex = 0, seed = 20261206) {
   const galNorm = new THREE.Vector3().fromArray(theme.galTilt).normalize();
   const sunDir = new THREE.Vector3().fromArray(theme.sunDir).normalize();
 
-  // 1. Domain-warped 5-octave emission nebula + Ridged FBM dark interstellar dust lanes (peak <= 0.28 HDR)
+  // 1. Domain-warped 5-octave emission nebula + localized backlit star-forming cores + 0.92 ridged dark dust extinction
   const nebMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
     uniforms: {
@@ -102,6 +105,8 @@ export function buildDeepNebulaAndStars(sectorIndex = 0, seed = 20261206) {
       uNebA: { value: new THREE.Color(theme.nebPrimary) },
       uNebB: { value: new THREE.Color(theme.nebSecondary) },
       uDust: { value: new THREE.Color(theme.dustTint) },
+      uCoreWarm: { value: new THREE.Color(theme.coreWarm || '#b87338') },
+      uCoreCool: { value: new THREE.Color(theme.coreCool || '#6ec4c8') },
       uGalN: { value: galNorm },
       uSunDir: { value: sunDir },
       uSunCol: { value: new THREE.Color(theme.sunColor) },
@@ -110,7 +115,7 @@ export function buildDeepNebulaAndStars(sectorIndex = 0, seed = 20261206) {
     vertexShader: `varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
       varying vec3 vDir;
-      uniform vec3 uBg, uNebA, uNebB, uDust, uGalN, uSunDir, uSunCol;
+      uniform vec3 uBg, uNebA, uNebB, uDust, uCoreWarm, uCoreCool, uGalN, uSunDir, uSunCol;
       uniform float uSeed;
       float h3(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float n3(vec3 x){
@@ -135,18 +140,27 @@ export function buildDeepNebulaAndStars(sectorIndex = 0, seed = 20261206) {
       }
       void main(){
         vec3 d=normalize(vDir);
-        float plane=exp(-pow(abs(dot(d,uGalN))*2.35,1.35));
+        float plane=exp(-pow(abs(dot(d,uGalN))*2.45,1.38));
         vec3 sp=d*2.3+vec3(uSeed,-uSeed*0.6,uSeed*0.35);
         vec3 warp=vec3(fbm(sp),fbm(sp+vec3(5.2,1.3,2.8)),fbm(sp+vec3(1.7,9.2,4.1)));
         float gasA=fbm(sp*1.25+warp*1.55);
-        float gasB=fbm(sp*2.6-warp*1.15);
-        float dust=ridged(sp*1.85+warp*0.85);
+        float gasB=fbm(sp*2.45-warp*1.15);
         vec3 col=uBg;
-        col+=uNebA*smoothstep(0.36,0.86,gasA)*(0.18+0.68*plane);
-        col+=uNebB*smoothstep(0.44,0.88,gasB)*(0.12+0.54*plane);
-        float dustLane=smoothstep(0.36,0.78,dust)*(0.35+0.65*plane);
-        col=mix(col,uDust,dustLane*0.86);
-        col=min(col,vec3(0.26));
+        col+=uNebA*smoothstep(0.40,0.88,gasA)*(0.08+0.58*plane);
+        col+=uNebB*smoothstep(0.46,0.90,gasB)*(0.06+0.46*plane);
+
+        // Localized backlit star-forming cloud cavities (warm amber inner cavity -> cool mint-cyan ionized rim)
+        float coreField=clamp(gasA*gasB*1.58+gasA*0.18,0.0,1.08);
+        float core=pow(smoothstep(0.45,0.84,coreField),2.05)*plane;
+        vec3 coreEmit=mix(uCoreCool,uCoreWarm,smoothstep(0.42,0.70,gasB));
+        col+=coreEmit*core*0.86;
+
+        // Sharp foreground multi-frequency ridged dark interstellar dust filaments cutting across backlit cores
+        float dustMacro=ridged(sp*1.85+warp*0.85);
+        float dustFine=ridged(sp*3.85+warp*1.25);
+        float dustLane=clamp(smoothstep(0.45,0.78,dustMacro)*0.50+smoothstep(0.51,0.79,dustFine)*0.78,0.0,1.0)*(0.26+0.74*plane);
+        col=mix(col,uDust,dustLane*0.93);
+        col=min(col,vec3(0.58));
         float sunCos=max(0.0,dot(d,uSunDir));
         col+=uSunCol*(pow(sunCos,3200.0)*14.0+pow(sunCos,360.0)*0.32+pow(sunCos,18.0)*0.022);
         gl_FragColor=vec4(col,1.0);

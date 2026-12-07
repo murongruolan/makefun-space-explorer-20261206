@@ -12,51 +12,105 @@ export function buildCelestialBodyMesh(spec, seed = 2026, sunDir = null) {
 
   if (spec.kind === 'singularity') {
     const ehRadius = spec.radius;
-    root.add(new THREE.Mesh(new THREE.SphereGeometry(ehRadius, 48, 36), new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false })));
+    const outer = spec.accretionOuter || 600;
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(ehRadius, 56, 40), new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false })));
 
-    // Relativistic gravitational photon-sphere ring
-    const lensMat = new THREE.ShaderMaterial({
-      transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false, toneMapped: false,
-      vertexShader: `varying vec3 vN, vV; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vN=normalize(mat3(modelMatrix)*normal); vV=normalize(cameraPosition-wp.xyz); gl_Position=projectionMatrix*viewMatrix*wp; }`,
-      fragmentShader: `varying vec3 vN, vV; void main(){ float ndv=clamp(dot(-vN,vV),0.0,1.0); float g=pow(clamp(ndv/0.34,0.0,1.0),2.8); gl_FragColor=vec4(vec3(2.4,1.35,0.45)*g, g*0.92); }`,
-    });
-    root.add(new THREE.Mesh(new THREE.SphereGeometry(ehRadius * 1.075, 48, 36), lensMat));
-
-    // Asymmetric Doppler-beamed relativistic accretion disk + lensed Einstein upper/lower arc
-    accretionUniforms = { uTime: { value: 0 } };
-    const diskFrag = `
-      varying vec2 vUv; uniform float uTime;
-      float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-      float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
-      void main(){
-        float r = length(vUv);
-        if (r < 0.27 || r > 1.0) discard;
-        float ang = atan(vUv.y, vUv.x);
-        float swirl = n2(vec2(r * 18.0, ang * 3.5 - r * 14.0 + uTime * 1.85)) * 0.65
-                    + n2(vec2(r * 36.0, ang * 7.0 - r * 24.0 + uTime * 3.1)) * 0.35;
-        float doppler = 0.34 + 1.55 * pow(0.5 + 0.5 * cos(ang + 0.55), 1.85);
-        float innerHot = smoothstep(0.58, 0.28, r);
-        float radialEnv = smoothstep(0.27, 0.33, r) * (1.0 - smoothstep(0.54, 1.0, r));
-        vec3 col = mix(vec3(0.58, 0.12, 0.03), vec3(1.05, 0.48, 0.10), smoothstep(0.95, 0.44, r));
-        col = mix(col, vec3(1.95, 1.55, 0.98), innerHot * (0.45 + 0.55 * clamp(doppler * 0.5, 0.0, 1.0)));
-        float alpha = radialEnv * (0.42 + 0.58 * swirl);
-        gl_FragColor = vec4(col * doppler, clamp(alpha, 0.0, 0.95));
-      }`;
+    // 1. Equatorial relativistic Doppler-beamed accretion disk (front half crosses shadow; back half occluded by black sphere)
+    accretionUniforms = {
+      uTime: { value: 0 },
+      uEhRadius: { value: ehRadius },
+      uDiskNormal: { value: new THREE.Vector3(0, 1, 0) },
+    };
     const diskMat = new THREE.ShaderMaterial({
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       uniforms: accretionUniforms,
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: diskFrag,
+      fragmentShader: `
+        varying vec2 vUv; uniform float uTime;
+        float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+        float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
+        void main(){
+          float r = length(vUv);
+          if (r < 0.285 || r > 1.0) discard;
+          float ang = atan(vUv.y, vUv.x);
+          float swirl = n2(vec2(r * 20.0, ang * 3.5 - r * 15.0 + uTime * 1.85)) * 0.62
+                      + n2(vec2(r * 42.0, ang * 7.0 - r * 26.0 + uTime * 3.1)) * 0.38;
+          float ringlets = 0.72 + 0.28 * sin(r * 86.0 - swirl * 4.2);
+          float doppler = 0.32 + 1.62 * pow(0.5 + 0.5 * cos(ang + 0.45), 1.85);
+          float innerHot = smoothstep(0.54, 0.29, r);
+          float radialEnv = smoothstep(0.285, 0.335, r) * (1.0 - smoothstep(0.52, 1.0, r));
+          vec3 col = mix(vec3(0.52, 0.10, 0.02), vec3(1.15, 0.52, 0.11), smoothstep(0.94, 0.42, r));
+          col = mix(col, vec3(2.45, 2.05, 1.48), innerHot * (0.45 + 0.55 * clamp(doppler * 0.52, 0.0, 1.0)));
+          float alpha = radialEnv * (0.38 + 0.62 * swirl) * ringlets;
+          gl_FragColor = vec4(col * doppler, clamp(alpha, 0.0, 0.96));
+        }`,
     });
-    const outer = spec.accretionOuter || 600;
     const disk = new THREE.Mesh(new THREE.PlaneGeometry(outer * 2, outer * 2), diskMat);
-    disk.rotation.set(Math.PI / 2 - 0.34, 0, 0.18);
+    disk.rotation.set(Math.PI / 2 - 0.30, 0, 0.18);
+    accretionUniforms.uDiskNormal.value.set(0, 0, 1).applyEuler(disk.rotation).normalize();
     root.add(disk);
 
-    // Secondary gravitationally-bent vertical photon halo ring
-    const bentHalo = new THREE.Mesh(new THREE.PlaneGeometry(outer * 1.28, outer * 1.28), diskMat);
-    bentHalo.rotation.set(0.14, 0.08, 0.18);
-    root.add(bentHalo);
+    // 2. View-aligned gravitational Einstein lens halo + razor-thin platinum Photon Ring (zero flat-plane intersection crease!)
+    const einsteinMat = new THREE.ShaderMaterial({
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      uniforms: accretionUniforms,
+      vertexShader: `
+        varying vec2 vP;
+        uniform float uEhRadius;
+        uniform vec3 uDiskNormal;
+        void main(){
+          vec3 cPos = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          float dist = length(cPos);
+          vec3 dirFromEye = cPos / max(dist, 0.001);
+          vec3 diskNView = normalize(mat3(modelViewMatrix) * uDiskNormal);
+          vec3 rightAxis = cross(diskNView, dirFromEye);
+          float rLen = length(rightAxis);
+          rightAxis = rLen > 1e-4 ? (rightAxis / rLen) : vec3(1.0, 0.0, 0.0);
+          vec3 upAxis = cross(dirFromEye, rightAxis);
+          float dShift = min(uEhRadius * 0.34, dist * 0.25);
+          float tanCone = uEhRadius / sqrt(max(1.0, dist * dist - uEhRadius * uEhRadius));
+          float rOnPlane = max(1.0, (dist - dShift) * tanCone);
+          vP = position.xy / rOnPlane;
+          vec3 wp = cPos - dirFromEye * dShift + rightAxis * position.x + upAxis * position.y;
+          gl_Position = projectionMatrix * vec4(wp, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 vP;
+        uniform float uTime;
+        float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+        float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
+        void main(){
+          float r = length(vP);
+          if (r < 0.994 || r > 2.55) discard;
+          float ang = atan(vP.y, vP.x);
+          // Approaching side Doppler boost seamlessly matches 3D equatorial disk
+          float doppler = 0.38 + 1.52 * pow(0.5 + 0.5 * cos(vP.x * 0.75 - 0.55), 1.75);
+
+          // Razor-sharp 360-degree platinum-gold n=1 Photon Ring hugging the pure-black event horizon shadow
+          float photonCore = exp(-pow((r - 1.015) / 0.016, 2.0));
+          float photonHalo = exp(-pow((r - 1.038) / 0.048, 2.0)) * 0.34;
+          vec3 photonCol = mix(vec3(1.65, 0.88, 0.32), vec3(3.45, 3.05, 2.50), clamp(doppler * 0.56, 0.0, 1.0));
+          vec3 emit = photonCol * (photonCore + photonHalo);
+
+          // Gravitationally warped upper & lower Einstein accretion arches bending smoothly over/under the black shadow
+          float poleMask = pow(abs(sin(ang)), 1.32);
+          float asym = vP.y >= 0.0 ? 1.0 : 0.76;
+          float span = 1.03 + 0.92 * asym * poleMask;
+          float archEnv = smoothstep(0.998, 1.045, r) * exp(-pow(max(0.0, r - 1.045) / max(0.07, span - 1.01), 1.78)) * poleMask;
+          float flow = n2(vec2(r * 13.5, ang * 4.0 - uTime * 1.65)) * 0.64 + n2(vec2(r * 28.0, ang * 8.0 + uTime * 2.4)) * 0.36;
+          float hotInner = smoothstep(1.52, 1.03, r);
+          vec3 archCol = mix(vec3(0.56, 0.11, 0.02), vec3(1.18, 0.54, 0.12), smoothstep(1.95, 1.16, r));
+          archCol = mix(archCol, vec3(2.35, 1.92, 1.35), hotInner * 0.72);
+          emit += archCol * archEnv * (0.46 + 0.54 * flow) * doppler * 1.08;
+
+          float alpha = clamp(photonCore + photonHalo + archEnv * 0.92, 0.0, 0.98);
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(emit, alpha);
+        }`,
+    });
+    const einsteinHalo = new THREE.Mesh(new THREE.PlaneGeometry(outer * 1.85, outer * 1.85), einsteinMat);
+    einsteinHalo.frustumCulled = false;
+    root.add(einsteinHalo);
 
     pulsarPivot = new THREE.Group();
     const pulsarBody = new THREE.Group(), jetMat = createSoftBeamMaterial(0x3bd8ff, 0xe8ffff, 0.36);

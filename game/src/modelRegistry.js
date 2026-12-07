@@ -148,18 +148,18 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 // Tier-2 Idle Background Streaming: decodes remaining 12 .glb models one-by-one, yielding 1 animation frame between each!
 export async function streamTier2ModelsIdle(onEachLoaded = null) {
   const orderedKeys = [
+    'station_ark',
+    'stargate',
+    'asteroid_ore',
+    'relay_satellite',
+    'enemy_raider',
+    'drone_mining',
+    'drone_combat',
+    'drone_repair',
     'ship_miner',
     'ship_astraea',
     'ship_heliopause',
     'ship_swiftwing',
-    'station_ark',
-    'stargate',
-    'drone_mining',
-    'drone_combat',
-    'drone_repair',
-    'asteroid_ore',
-    'enemy_raider',
-    'relay_satellite',
     'cockpit_interior',
   ];
   for (const key of orderedKeys) {

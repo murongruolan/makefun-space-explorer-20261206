@@ -21,9 +21,9 @@ import {
   loadAllModelsForShotMode,
 } from './modelRegistry.js';
 import { parseBinaryGlbBuffer } from './render/glbLoader.js';
-import { createSciFiAudioEngine } from './audio.js';
 import { createFreeExplorationController, generateUnchartedFrontierSector } from './gameplay/freeExploration.js';
 import { evaluateRidgedGlacierTerrain, createPlanetaryLandingController } from './gameplay/planetaryLanding.js';
+import { createSciFiAudioEngine } from './audio.js';
 import { buildAstralConduitStargate, createWarpJumpTunnel } from './stargate.js';
 import { createTacticalStarChartController } from './sectorMap.js';
 import { generateStarSectorLayout } from './sectorGen.js';
@@ -96,6 +96,9 @@ document.getElementById('btn-close-chart')?.addEventListener('click', () => {
 let sectorGroup = null, sectorRuntime = null;
 let shipAssembly = null, plumeRig = null, rcsRig = null, shieldRig = null;
 let sectorBuildToken = 0;
+let sectorWarmupPromise = null;
+let gpuWarmupPromise = null;
+let spaceGpuWarmed = false;
 const flight = createFlightState(campaign.shipSpec, [-108, 14, 215], -0.22);
 const warpState = { active: false, timer: 0, duration: 1.4, targetSector: 0, switchedMidpoint: false };
 const dockApproach = {
@@ -139,11 +142,17 @@ function mountPlayableVessel(shipId, allowFree = true) {
   rcsRig = createRcsAttitudePuffSystem(shipAssembly);
   shieldRig = createHoneycombShieldRig(shipAssembly);
   droneBay.configureForShip(campaign.shipSpec, campaign.upgrades, campaign, flight.position);
-  if (hangarScene.isActive) hangarScene.syncShipModel(campaign.shipSpec);
+  spaceGpuWarmed = false;
+  if (hangarScene.isActive) {
+    hangarScene.syncShipModel(campaign.shipSpec);
+    if (!isShotMode && sectorRuntime) warmupSpaceGpuSliced();
+  }
 }
 
 function loadStarSector(sectorIndex, customSpawn = null) {
   sectorBuildToken++;
+  sectorWarmupPromise = null;
+  spaceGpuWarmed = false;
   if (sectorGroup) scene.remove(sectorGroup);
   scanner.clearSectorHighlights();
   droneBay.clearSectorTransient();
@@ -214,16 +223,31 @@ async function buildInitialSectorSliced(sectorIndex = 0) {
     planets.push(pMesh);
   }
 
-  await nextFrame();
-  if (myToken !== sectorBuildToken || sectorRuntime) return;
-  const station = layout.station ? buildMeridianArkStation(layout.station) : null;
-  if (station) grp.add(station.root);
   const spawnList = (arr, fn) => arr.map((item) => {
     const b = fn(item, seed, skyLayer.sunDir);
     grp.add(b.root);
     return b;
   });
 
+  await nextFrame();
+  if (myToken !== sectorBuildToken || sectorRuntime) return;
+  const station = layout.station ? buildMeridianArkStation(layout.station) : null;
+  if (station) grp.add(station.root);
+  const hazards = spawnList(layout.hazards, buildHazardFieldMesh);
+  const satellites = spawnList(layout.satellites, buildOrbitalRelaySatellite);
+
+  await nextFrame();
+  if (myToken !== sectorBuildToken || sectorRuntime) return;
+  const megastructures = spawnList(layout.megastructures, buildPrecursorMegastructure);
+  const stargates = spawnList(layout.stargates, buildAstralConduitStargate);
+
+  await nextFrame();
+  if (myToken !== sectorBuildToken || sectorRuntime) return;
+  const resourceNodes = spawnList(layout.resourceNodes, buildResourceNodeMesh);
+  const asteroidBelts = spawnList(layout.asteroidBelts || [], buildAsteroidBeltCluster);
+
+  await nextFrame();
+  if (myToken !== sectorBuildToken || sectorRuntime) return;
   if (sectorGroup) scene.remove(sectorGroup);
   sectorGroup = grp;
   scene.add(sectorGroup);
@@ -233,12 +257,12 @@ async function buildInitialSectorSliced(sectorIndex = 0) {
     layout,
     station,
     planets,
-    hazards: spawnList(layout.hazards, buildHazardFieldMesh),
-    satellites: spawnList(layout.satellites, buildOrbitalRelaySatellite),
-    megastructures: spawnList(layout.megastructures, buildPrecursorMegastructure),
-    stargates: spawnList(layout.stargates, buildAstralConduitStargate),
-    resourceNodes: spawnList(layout.resourceNodes, buildResourceNodeMesh),
-    asteroidBelts: spawnList(layout.asteroidBelts || [], buildAsteroidBeltCluster),
+    hazards,
+    satellites,
+    megastructures,
+    stargates,
+    resourceNodes,
+    asteroidBelts,
   };
   combatSystem.rebuildForSector(sectorRuntime);
 
@@ -248,6 +272,75 @@ async function buildInitialSectorSliced(sectorIndex = 0) {
   flight.yaw = layout.spawnYaw;
   flight.pitch = 0;
   if (plumeRig) plumeRig.resetTrails();
+}
+
+function ensureSectorPrebuiltSliced(sectorIndex = 0) {
+  if (sectorRuntime) return Promise.resolve(true);
+  if (sectorWarmupPromise) return sectorWarmupPromise;
+  sectorWarmupPromise = buildInitialSectorSliced(sectorIndex).finally(() => {
+    sectorWarmupPromise = null;
+  });
+  return sectorWarmupPromise;
+}
+
+function warmupSpaceGpuSliced() {
+  if (isShotMode || spaceGpuWarmed) return Promise.resolve();
+  if (gpuWarmupPromise) return gpuWarmupPromise;
+  gpuWarmupPromise = (async () => {
+    if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+    const texSet = new Set();
+    const collectTextures = (rootObj) => {
+      if (!rootObj) return;
+      rootObj.traverse((node) => {
+        const mats = Array.isArray(node.material) ? node.material : (node.material ? [node.material] : []);
+        for (const m of mats) {
+          for (const v of Object.values(m)) {
+            if (v?.isTexture) texSet.add(v);
+          }
+          if (m.uniforms) {
+            for (const u of Object.values(m.uniforms)) {
+              if (u?.value?.isTexture) texSet.add(u.value);
+            }
+          }
+        }
+      });
+    };
+    collectTextures(skyLayer.skyScene);
+    collectTextures(scene);
+
+    let uploaded = 0;
+    for (const tex of texSet) {
+      renderer.initTexture(tex);
+      if (++uploaded % 2 === 0) await nextFrame();
+    }
+    await nextFrame();
+
+    const compileWithTimeout = async (targetScene, targetCam) => {
+      if (!targetScene || !targetCam) return;
+      if (typeof renderer.compileAsync !== 'function') {
+        try { renderer.compile(targetScene, targetCam); } catch {}
+        return;
+      }
+      let tid = null;
+      try {
+        await Promise.race([
+          renderer.compileAsync(targetScene, targetCam),
+          new Promise((resolve) => { tid = setTimeout(resolve, 1500); }),
+        ]);
+      } catch {
+        // Fallback gracefully if parallel shader compile extension fails
+      } finally {
+        if (tid) clearTimeout(tid);
+      }
+    };
+    await compileWithTimeout(skyLayer.skyScene, skyLayer.skyCamera);
+    await nextFrame();
+    await compileWithTimeout(scene, camera);
+    spaceGpuWarmed = true;
+  })().finally(() => {
+    gpuWarmupPromise = null;
+  });
+  return gpuWarmupPromise;
 }
 
 function enterStationHangarImmediate(withReveal = false, skipAutoBankToast = false) {
@@ -282,8 +375,13 @@ function triggerStationUndockLaunch() {
   hud.setTopBanner('THRUSTER IGNITION · AIRLOCK CLEARANCE GRANTED');
   audio.playOverdriveIgnite();
 
-  // Guarantee space assets finish warming up during the 2.55s airlock launch sequence
-  const readyPromise = ensureSpaceCoreAssetsReady(campaign.shipId);
+  // Pre-build sector & pre-compile space shaders/textures in parallel across the 2.55s airlock launch cutscene
+  const readyPromise = (async () => {
+    await ensureSpaceCoreAssetsReady(campaign.shipId);
+    if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+    if (!sectorRuntime) await ensureSectorPrebuiltSliced(campaign.currentSector || 0);
+    await warmupSpaceGpuSliced();
+  })();
 
   hangarScene.startUndockCutscene(async () => {
     await readyPromise;
@@ -1314,19 +1412,21 @@ function stepSimulation(dt) {
 }
 
 async function warmupSpaceSystemsIdle() {
+  if (isShotMode) return;
   await nextFrame();
   if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
 
-  // Stream remaining 12 .glb models one per animation frame (zero frame drops in Hangar!)
+  // Stream remaining 12 .glb models one per animation frame (space scene assets prioritized first!)
   await streamTier2ModelsIdle();
+
+  // Slice Sector I construction & async GPU texture/shader warmup across idle hangar frames
+  if (!sectorRuntime) {
+    await ensureSectorPrebuiltSliced(0);
+  }
+  await warmupSpaceGpuSliced();
 
   await nextFrame();
   getCockpitRig();
-
-  // Slice Sector I procedural planet & Cassini ring generation across 4 idle frames
-  if (!sectorRuntime) {
-    await buildInitialSectorSliced(0);
-  }
 }
 
 async function bootInteractiveExperience() {

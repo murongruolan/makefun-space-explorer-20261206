@@ -6,36 +6,36 @@ import { createRealisticPlanetAssembly } from './planetShader.js';
 const SECTOR_BACKGROUND_GIANTS = [
   [
     {
-      id: 'bg_hyperion_major', kind: 'super_gas', radius: 26500, ringInner: 35000, ringOuter: 62500,
-      ringTilt: [0.38, 0.08, -0.16], position: [22500, -9500, -96000], phaseLightDir: [-0.895, 0.085, 0.438],
-      oceanColor: '#193247', baseColor: '#4c7490', bandColor: '#b7cddb',
-      ringColorA: '#5c8aa6', ringColorB: '#d6eaf6', atmosphereColor: 0x5cc4ff, atmoIntensity: 0.90, spinRate: 0.008,
+      id: 'bg_hyperion_major', kind: 'super_gas', radius: 46000, ringInner: 60500, ringOuter: 108000,
+      ringTilt: [0.36, 0.14, -0.24], position: [78000, -22000, -90000],
+      oceanColor: '#152736', baseColor: '#3d5c73', bandColor: '#8ba1b0',
+      ringColorA: '#506e82', ringColorB: '#afc3d1', atmosphereColor: 0x5c8ead, atmoIntensity: 0.44, spinRate: 0.006,
     },
     {
-      id: 'bg_cryo_moonlet', kind: 'icy_moon', radius: 4600, position: [16000, 26500, -122000], phaseLightDir: [-0.78, 0.34, 0.52],
-      oceanColor: '#1c2f42', baseColor: '#5c748a', bandColor: '#bfd2e3', atmosphereColor: 0x74ccff, atmoIntensity: 0.62, hasClouds: false, spinRate: 0.012,
-    },
-  ],
-  [
-    {
-      id: 'bg_abyssal_jovian', kind: 'super_gas', radius: 35000, ringInner: 46000, ringOuter: 81000,
-      ringTilt: [0.32, 0.30, -0.34], position: [-42000, -13000, -85000], phaseLightDir: [0.79, 0.31, 0.52],
-      oceanColor: '#181130', baseColor: '#43306b', bandColor: '#b8a8de',
-      ringColorA: '#6b5399', ringColorB: '#d4c4f2', atmosphereColor: 0x9b78ff, atmoIntensity: 0.88, spinRate: 0.008,
-    },
-    {
-      id: 'bg_shard_companion', kind: 'crystal_planet', radius: 6800, position: [38000, 22000, -112000], phaseLightDir: [0.65, 0.40, 0.22],
-      oceanColor: '#19132b', baseColor: '#453866', bandColor: '#a89ac9', atmosphereColor: 0x8cb8ff, atmoIntensity: 0.68, spinRate: 0.014,
+      id: 'bg_cryo_moonlet', kind: 'icy_moon', radius: 4600, position: [24000, 31000, -128000],
+      oceanColor: '#1a2c3d', baseColor: '#536a7d', bandColor: '#9fb3c4', atmosphereColor: 0x6ca8cc, atmoIntensity: 0.38, hasClouds: false, spinRate: 0.012,
     },
   ],
   [
     {
-      id: 'bg_cinder_titan', kind: 'volcanic_world', radius: 33500, position: [-45000, -14500, -82000], phaseLightDir: [-0.62, 0.38, 0.28],
-      oceanColor: '#120a08', baseColor: '#331d15', bandColor: '#663c28', atmosphereColor: 0xff7b38, atmoIntensity: 0.98, spinRate: 0.009,
+      id: 'bg_abyssal_jovian', kind: 'super_gas', radius: 58500, ringInner: 76500, ringOuter: 136000,
+      ringTilt: [0.30, -0.24, 0.28], position: [-68000, 15000, -86000],
+      oceanColor: '#161129', baseColor: '#3b2e5c', bandColor: '#8d80ab',
+      ringColorA: '#5b4a80', ringColorB: '#afa3cc', atmosphereColor: 0x7c68ad, atmoIntensity: 0.42, spinRate: 0.006,
     },
     {
-      id: 'bg_ash_companion', kind: 'icy_moon', radius: 5800, position: [42000, -22000, -108000], phaseLightDir: [-0.60, 0.36, 0.25],
-      oceanColor: '#1c1512', baseColor: '#4a3a32', bandColor: '#8c7568', atmosphereColor: 0xffa463, atmoIntensity: 0.55, hasClouds: false, spinRate: 0.012,
+      id: 'bg_shard_companion', kind: 'crystal_planet', radius: 6400, position: [42000, 25000, -116000],
+      oceanColor: '#19132b', baseColor: '#423661', bandColor: '#988bb8', atmosphereColor: 0x7c6fb0, atmoIntensity: 0.40, spinRate: 0.014,
+    },
+  ],
+  [
+    {
+      id: 'bg_cinder_titan', kind: 'volcanic_world', radius: 48000, position: [-66000, -22000, -84000],
+      oceanColor: '#120a08', baseColor: '#331d15', bandColor: '#663c28', atmosphereColor: 0xc9622e, atmoIntensity: 0.52, spinRate: 0.008,
+    },
+    {
+      id: 'bg_ash_companion', kind: 'icy_moon', radius: 5600, position: [44000, -24000, -112000],
+      oceanColor: '#1c1512', baseColor: '#4a3a32', bandColor: '#857063', atmosphereColor: 0xb8784b, atmoIntensity: 0.36, hasClouds: false, spinRate: 0.012,
     },
   ],
 ];

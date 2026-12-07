@@ -37,8 +37,8 @@ export function generateStarSectorLayout(sectorIndex, globalSeed = 20261206, cam
       discovered: true,
     };
     layout.planets.push(
-      { id: 'site_kaelen_iv', name: 'Kaelen-IV Ringed Ice Giant', kind: 'gas_giant', position: [-1920, 210, -320], radius: 470, ringInner: 610, ringOuter: 1040, ringTilt: [0.32, -0.32, 0.36], phaseLightDir: [-0.80, 0.319, 0.508], slingshotRadius: 920, gravityStrength: 64, oceanColor: '#193247', baseColor: '#4c7591', bandColor: '#bad1de', atmosphereColor: 0x5cc4ff, dataValue: 110, discoveryNote: 'Mapped Cryo-Deuterium ring geysers (+fuel scoop corridor unlocked on chart).', discovered: discoveredIds.has('site_kaelen_iv') },
-      { id: 'site_vesper_moon', name: 'Vesper Tidal Ice Moon', kind: 'icy_moon', position: [-650, -36, 155], radius: 145, slingshotRadius: 360, gravityStrength: 46, oceanColor: '#1e344a', baseColor: '#667f96', craterColor: '#c2d5e6', atmosphereColor: 0x6cd3ff, dataValue: 95, discoveryNote: 'Calibrated Vesper slingshot tangent (+free +48 m/s orbital boost toward Gate Alpha).', discovered: discoveredIds.has('site_vesper_moon') }
+      { id: 'site_kaelen_iv', name: 'Kaelen-IV Ringed Ice Giant', kind: 'gas_giant', position: [-1920, 210, -320], radius: 470, ringInner: 610, ringOuter: 1040, ringTilt: [0.32, -0.32, 0.36], slingshotRadius: 920, gravityStrength: 64, oceanColor: '#152736', baseColor: '#3d5c73', bandColor: '#8ba1b0', atmosphereColor: 0x5c8ead, atmoIntensity: 0.44, dataValue: 110, discoveryNote: 'Mapped Cryo-Deuterium ring geysers (+fuel scoop corridor unlocked on chart).', discovered: discoveredIds.has('site_kaelen_iv') },
+      { id: 'site_vesper_moon', name: 'Vesper Tidal Ice Moon', kind: 'icy_moon', position: [-650, -36, 155], radius: 145, slingshotRadius: 360, gravityStrength: 46, oceanColor: '#1e344a', baseColor: '#5c748a', craterColor: '#a9bdcf', atmosphereColor: 0x629ec2, atmoIntensity: 0.42, dataValue: 95, discoveryNote: 'Calibrated Vesper slingshot tangent (+free +48 m/s orbital boost toward Gate Alpha).', discovered: discoveredIds.has('site_vesper_moon') }
     );
     layout.stargates.push({
       id: 'gate_alpha_to_1',
@@ -103,13 +103,13 @@ export function generateStarSectorLayout(sectorIndex, globalSeed = 20261206, cam
       ringInner: 450,
       ringOuter: 740,
       ringTilt: [0.32, 0.30, -0.34],
-      phaseLightDir: [0.79, 0.31, 0.52],
       slingshotRadius: 680,
       gravityStrength: 58,
-      oceanColor: '#1c1330',
-      baseColor: '#4c3875',
-      bandColor: '#baa6e0',
-      atmosphereColor: 0xa878ff,
+      oceanColor: '#1a122b',
+      baseColor: '#433266',
+      bandColor: '#9787ba',
+      atmosphereColor: 0x7c68ad,
+      atmoIntensity: 0.42,
       dataValue: 190,
       discoveryNote: 'Charted Nyx-Prime amethyst magnetosphere (high-speed bypass around Ion Storm!).',
       discovered: discoveredIds.has('site_nyx_prime'),
