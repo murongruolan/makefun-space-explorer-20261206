@@ -288,6 +288,13 @@ function triggerStationUndockLaunch() {
       flight.pitch = 0.03;
       flight.velocity.set(0, 1.5, 42);
     }
+    flight.orbitActive = false;
+    flight.orbitYaw = 0;
+    input.mouseYawDelta = 0;
+    input.mousePitchDelta = 0;
+    input.lastX = input.lastY = null;
+    input.smoothMoveMag = 0;
+    syncShipTransformAndCamera(shipAssembly, camera, flight, 0, 1.0);
     if (plumeRig) plumeRig.resetTrails();
     postFadeInTimer = 0.55;
     syncFlightCursor();
@@ -469,6 +476,8 @@ const input = {
   keys: new Set(),
   mouseYawDelta: 0,
   mousePitchDelta: 0,
+  orbitYawDelta: 0,
+  orbitPitchDelta: 0,
   ctrlHeld: false,
   holdG: false,
   lmbHeld: false,
@@ -478,13 +487,39 @@ const input = {
   aimY: window.innerHeight * 0.5,
   lastX: null,
   lastY: null,
+  lockWarmupFrames: 0,
+  lockAcquiredAt: -999,
+  smoothMoveMag: 0,
 };
+
+function requestCanvasPointerLock() {
+  const el = renderer.domElement;
+  if (!el?.requestPointerLock || document.pointerLockElement === el) return;
+  input.mouseYawDelta = 0;
+  input.mousePitchDelta = 0;
+  input.lastX = input.lastY = null;
+  input.smoothMoveMag = 0;
+  input.lockWarmupFrames = 2;
+  input.lockAcquiredAt = performance.now();
+  try {
+    const p = el.requestPointerLock({ unadjustedMovement: true });
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        try { Promise.resolve(el.requestPointerLock()).catch(() => {}); } catch {}
+      });
+    }
+  } catch {
+    try { Promise.resolve(el.requestPointerLock()).catch(() => {}); } catch {}
+  }
+}
 
 function releasePointerLock() {
   input.mouseYawDelta = 0;
   input.mousePitchDelta = 0;
   input.lmbHeld = false;
   input.lastX = input.lastY = null;
+  input.lockWarmupFrames = 0;
+  input.smoothMoveMag = 0;
   if (document.pointerLockElement) document.exitPointerLock?.();
 }
 
@@ -762,10 +797,25 @@ window.addEventListener('blur', () => {
   syncFlightCursor();
 });
 
-document.addEventListener('pointerlockchange', syncFlightCursor);
+document.addEventListener('pointerlockchange', () => {
+  input.mouseYawDelta = 0;
+  input.mousePitchDelta = 0;
+  input.lastX = null;
+  input.lastY = null;
+  input.smoothMoveMag = 0;
+  if (document.pointerLockElement === renderer.domElement) {
+    input.lockWarmupFrames = 2;
+    input.lockAcquiredAt = performance.now();
+  } else {
+    input.lockWarmupFrames = 0;
+  }
+  syncFlightCursor();
+});
 window.addEventListener('contextmenu', (ev) => ev.preventDefault());
+window.addEventListener('dragstart', (ev) => ev.preventDefault());
 
 renderer.domElement.addEventListener('mousedown', (ev) => {
+  if (ev.button === 0 || ev.button === 2) ev.preventDefault();
   audio.unlockOnGesture();
   if (isShotMode || hud.isBriefingOpen || starChart.isOpen || dockApproach.active) return;
 
@@ -801,7 +851,7 @@ renderer.domElement.addEventListener('mousedown', (ev) => {
 
     input.lmbHeld = true;
     if (document.pointerLockElement !== renderer.domElement) {
-      try { Promise.resolve(renderer.domElement.requestPointerLock?.()).catch(() => {}); } catch {}
+      requestCanvasPointerLock();
       syncFlightCursor();
     }
   } else if (ev.button === 2) {
@@ -815,7 +865,6 @@ window.addEventListener('mouseup', (ev) => {
   if (ev.button === 0) input.lmbHeld = false;
   if (ev.button === 2 && !freeExplore.isObservatoryMode) {
     flight.orbitActive = false;
-    flight.orbitYaw = 0;
   }
   input.hangarDragging = false;
   input.obsDragging = false;
@@ -834,8 +883,8 @@ window.addEventListener('mousemove', (ev) => {
 
   if (freeExplore.isObservatoryMode) {
     if (input.obsDragging && input.lastX !== null) {
-      const dx = ev.clientX - input.lastX;
-      const dy = ev.clientY - input.lastY;
+      const dx = THREE.MathUtils.clamp(ev.clientX - input.lastX, -70, 70);
+      const dy = THREE.MathUtils.clamp(ev.clientY - input.lastY, -70, 70);
       flight.orbitYaw -= dx * 0.0068;
       flight.orbitPitch = THREE.MathUtils.clamp(flight.orbitPitch + dy * 0.0058, -0.78, 1.05);
     }
@@ -852,10 +901,36 @@ window.addEventListener('mousemove', (ev) => {
   }
 
   const locked = document.pointerLockElement === renderer.domElement;
-  const dx = locked ? (ev.movementX || 0) : (input.lastX === null ? 0 : ev.clientX - input.lastX);
-  const dy = locked ? (ev.movementY || 0) : (input.lastY === null ? 0 : ev.clientY - input.lastY);
-  input.lastX = ev.clientX;
-  input.lastY = ev.clientY;
+  let dx = 0;
+  let dy = 0;
+  if (locked) {
+    const withinGraceWindow = (performance.now() - input.lockAcquiredAt) < 75;
+    const inWarmupFrames = input.lockWarmupFrames > 0;
+    if (inWarmupFrames) input.lockWarmupFrames--;
+    if (withinGraceWindow || inWarmupFrames) {
+      input.lastX = ev.clientX;
+      input.lastY = ev.clientY;
+      return;
+    }
+    const rawDx = Number.isFinite(ev.movementX) ? ev.movementX : 0;
+    const rawDy = Number.isFinite(ev.movementY) ? ev.movementY : 0;
+    const moveMag = Math.hypot(rawDx, rawDy);
+    const prevSmooth = input.smoothMoveMag || 0;
+    if (Math.abs(rawDx) > 130 || Math.abs(rawDy) > 130 || (moveMag > 95 && moveMag > prevSmooth * 3.5 + 52)) {
+      return;
+    }
+    input.smoothMoveMag = prevSmooth * 0.72 + moveMag * 0.28;
+    dx = THREE.MathUtils.clamp(rawDx, -70, 70);
+    dy = THREE.MathUtils.clamp(rawDy, -70, 70);
+  } else {
+    const rawDx = input.lastX === null ? 0 : ev.clientX - input.lastX;
+    const rawDy = input.lastY === null ? 0 : ev.clientY - input.lastY;
+    input.lastX = ev.clientX;
+    input.lastY = ev.clientY;
+    if (Math.abs(rawDx) > 160 || Math.abs(rawDy) > 160) return;
+    dx = THREE.MathUtils.clamp(rawDx, -70, 70);
+    dy = THREE.MathUtils.clamp(rawDy, -70, 70);
+  }
 
   if (input.holdG) {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
@@ -866,14 +941,14 @@ window.addEventListener('mousemove', (ev) => {
   }
 
   if (flight.orbitActive) {
-    flight.orbitYaw -= dx * 0.0065;
-    flight.orbitPitch = THREE.MathUtils.clamp(flight.orbitPitch + dy * 0.0055, -0.58, 0.92);
+    input.orbitYawDelta = THREE.MathUtils.clamp((input.orbitYawDelta || 0) - dx * 0.0032, -0.085, 0.085);
+    input.orbitPitchDelta = THREE.MathUtils.clamp((input.orbitPitchDelta || 0) + dy * 0.0028, -0.07, 0.07);
     return;
   }
 
   if (locked) {
-    input.mouseYawDelta -= dx * 0.0024;
-    input.mousePitchDelta -= dy * 0.0022;
+    input.mouseYawDelta = THREE.MathUtils.clamp(input.mouseYawDelta - dx * 0.0024, -0.09, 0.09);
+    input.mousePitchDelta = THREE.MathUtils.clamp(input.mousePitchDelta - dy * 0.0022, -0.075, 0.075);
   }
 });
 
@@ -1115,6 +1190,14 @@ async function bootInteractiveExperience() {
   postfx.render(null, hangarScene.scene, hangarScene.camera, 0, null, firstDof);
 
   window.__FIRST_INTERACTIVE_MS = Math.round(performance.now());
+  window.__SPACE_TELEMETRY = {
+    flight,
+    camera,
+    input,
+    getHangarActive: () => hangarScene.isActive,
+    getHangarMode: () => hangarScene.mode,
+    getSectorRuntime: () => sectorRuntime,
+  };
   if (bootSplashEl) {
     bootSplashEl.classList.add('fade-out');
     setTimeout(() => bootSplashEl.remove(), 340);

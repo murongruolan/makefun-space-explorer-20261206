@@ -112,9 +112,10 @@ export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, d
     tmpVecA.set(p.position[0], p.position[1], p.position[2]).sub(flight.position);
     const dist = tmpVecA.length(), minSafe = p.radius + 18;
     if (dist < minSafe && dist > 0.001) {
-      tmpVecB.copy(tmpVecA).normalize().multiplyScalar(-1);
+      tmpVecB.copy(tmpVecA).divideScalar(-dist);
       flight.position.set(p.position[0], p.position[1], p.position[2]).addScaledVector(tmpVecB, minSafe);
-      flight.velocity.addScaledVector(tmpVecB, 42 * dt);
+      const vn = flight.velocity.dot(tmpVecB);
+      if (vn < 0) flight.velocity.addScaledVector(tmpVecB, -vn);
       continue;
     }
     if (dist < p.slingshotRadius && dist >= minSafe) {
@@ -140,11 +141,23 @@ export function applyGravityWellSlingshot(flight, shipSpec, upgrades, planets, d
 export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt, elapsed = 0) {
   const shipSpec = campaign.shipSpec, upgrades = campaign.upgrades;
 
-  // Direct 1:1 angular displacement mouse aiming: zero residual drift, zero pitch auto-centering!
-  const mYawDelta = (!flight.orbitActive && !input.ctrlHeld && !input.holdG) ? (input.mouseYawDelta || 0) : 0;
-  const mPitchDelta = (!flight.orbitActive && !input.ctrlHeld && !input.holdG) ? (input.mousePitchDelta || 0) : 0;
+  // Direct 1:1 angular displacement mouse aiming with per-frame angular safety clamp (eliminates pointer-lock jump spikes)
+  const rawYawDelta = (!flight.orbitActive && !input.ctrlHeld && !input.holdG) ? (input.mouseYawDelta || 0) : 0;
+  const rawPitchDelta = (!flight.orbitActive && !input.ctrlHeld && !input.holdG) ? (input.mousePitchDelta || 0) : 0;
+  const mYawDelta = THREE.MathUtils.clamp(rawYawDelta, -0.09, 0.09);
+  const mPitchDelta = THREE.MathUtils.clamp(rawPitchDelta, -0.075, 0.075);
   input.mouseYawDelta = 0;
   input.mousePitchDelta = 0;
+  if (flight.orbitActive) {
+    flight.orbitYaw += THREE.MathUtils.clamp(input.orbitYawDelta || 0, -0.085, 0.085);
+    flight.orbitPitch = THREE.MathUtils.clamp(
+      flight.orbitPitch + THREE.MathUtils.clamp(input.orbitPitchDelta || 0, -0.07, 0.07),
+      -0.58,
+      0.92
+    );
+  }
+  input.orbitYawDelta = 0;
+  input.orbitPitchDelta = 0;
 
   const keyYaw = (input.keys.has('KeyA') || input.keys.has('ArrowLeft') ? 1 : 0) - (input.keys.has('KeyD') || input.keys.has('ArrowRight') ? 1 : 0);
   const keyPitch = (input.keys.has('KeyQ') || input.keys.has('ArrowUp') ? 1 : 0) - (input.keys.has('KeyE') || input.keys.has('ArrowDown') ? 1 : 0);
@@ -215,19 +228,39 @@ export function stepNewtonianFlightDynamics(flight, input, campaign, sectorRunti
     flight.velocity.multiplyScalar(THREE.MathUtils.lerp(spd, speedCap, Math.min(1, dt * easeRate)) / spd);
   }
   flight.position.addScaledVector(flight.velocity, dt);
-  flight.speed = flight.velocity.length();
-  flight.forwardSpeed = flight.velocity.dot(tmpForward);
 
+  // Project inward radial velocity onto sphere tangent planes on planet, station, and sector boundary contact
+  for (const bodyObj of sectorRuntime.planets) {
+    const p = bodyObj.data, minSafe = p.radius + 18;
+    tmpVecA.set(flight.position.x - p.position[0], flight.position.y - p.position[1], flight.position.z - p.position[2]);
+    const pDist = tmpVecA.length();
+    if (pDist < minSafe && pDist > 0.001) {
+      tmpVecA.divideScalar(pDist);
+      flight.position.set(p.position[0], p.position[1], p.position[2]).addScaledVector(tmpVecA, minSafe);
+      const vn = flight.velocity.dot(tmpVecA);
+      if (vn < 0) flight.velocity.addScaledVector(tmpVecA, -vn);
+    }
+  }
   if (sectorRuntime.station) {
     const sPos = sectorRuntime.station.data.position, colR = sectorRuntime.station.data.collisionRadius || 112;
     tmpVecA.set(flight.position.x - sPos[0], flight.position.y - sPos[1], flight.position.z - sPos[2]);
-    if (tmpVecA.length() < colR && tmpVecA.length() > 0.01) flight.position.set(sPos[0], sPos[1], sPos[2]).addScaledVector(tmpVecA.normalize(), colR);
+    const sDist = tmpVecA.length();
+    if (sDist < colR && sDist > 0.01) {
+      tmpVecA.divideScalar(sDist);
+      flight.position.set(sPos[0], sPos[1], sPos[2]).addScaledVector(tmpVecA, colR);
+      const vn = flight.velocity.dot(tmpVecA);
+      if (vn < 0) flight.velocity.addScaledVector(tmpVecA, -vn);
+    }
   }
   const radialDist = flight.position.length();
   if (radialDist > GAME_CONFIG.sectorBoundaryRadius) {
+    tmpVecA.copy(flight.position).divideScalar(-radialDist);
     flight.position.multiplyScalar(GAME_CONFIG.sectorBoundaryRadius / radialDist);
-    flight.velocity.addScaledVector(flight.position.clone().normalize(), -45 * dt);
+    const vn = flight.velocity.dot(tmpVecA);
+    if (vn < 0) flight.velocity.addScaledVector(tmpVecA, -vn);
   }
+  flight.speed = flight.velocity.length();
+  flight.forwardSpeed = flight.velocity.dot(tmpForward);
 
   const scoopMult = upgrades.has('ramscoop') ? 2.2 : 1.0;
   let inDeuteriumPlume = false;
@@ -281,6 +314,12 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
 
   flight.zoomTarget = THREE.MathUtils.clamp(flight.zoomTarget ?? 1.0, 0.48, 2.55);
   flight.zoomMult = THREE.MathUtils.lerp(flight.zoomMult ?? 1.0, flight.zoomTarget, Math.min(1, dt * 10.5));
+  if (!flight.orbitActive && flight.orbitYaw) {
+    const targetLerp = dt >= 0.4 ? 0 : THREE.MathUtils.lerp(flight.orbitYaw, 0, Math.min(1, dt * 7.5));
+    const maxStep = dt >= 0.4 ? Infinity : Math.min(0.085, Math.max(0.02, dt * 3.8));
+    const nextYaw = flight.orbitYaw + THREE.MathUtils.clamp(targetLerp - flight.orbitYaw, -maxStep, maxStep);
+    flight.orbitYaw = Math.abs(nextYaw) < 0.0004 ? 0 : nextYaw;
+  }
 
   if (flight.cockpitMode) {
     shipAssembly.root.visible = false;
@@ -289,7 +328,7 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
     tmpVecA.set(bridgeOff[0], bridgeOff[1], bridgeOff[2]).applyQuaternion(shipAssembly.root.quaternion).add(flight.position);
     camera.position.copy(tmpVecA);
     const lookPitch = flight.pitch + (flight.orbitActive ? -flight.orbitPitch * 0.65 : -0.035);
-    const lookYaw = flight.yaw + (flight.orbitActive ? flight.orbitYaw : 0);
+    const lookYaw = flight.yaw + flight.orbitYaw;
     camera.rotation.set(lookPitch, lookYaw, -flight.visualRoll * 0.45, 'YXZ');
     const cFov = warpProgress > 0 ? 58 + Math.sin(warpProgress * Math.PI) * 30 : 58 + sr * 4.0 + odFov;
     if (Math.abs(camera.fov - cFov) > 0.05) { camera.fov = THREE.MathUtils.lerp(camera.fov, cFov, Math.min(1, dt * 8)); camera.updateProjectionMatrix(); }
@@ -297,11 +336,22 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
   }
 
   shipAssembly.root.visible = true;
+  const targetOb = flight.orbitActive ? 1 : 0;
+  if (dt >= 0.4 || flight.orbitBlend === undefined) {
+    flight.orbitBlend = targetOb;
+  } else {
+    const obStep = Math.min(0.12, dt * 5.0);
+    flight.orbitBlend += THREE.MathUtils.clamp(targetOb - flight.orbitBlend, -obStep, obStep);
+  }
+  const ob = flight.orbitBlend;
   const distMult = (flight.camBias ? flight.camBias[2] : 1.0) * (flight.camBias ? 1.0 : flight.zoomMult);
   const camDist = L * (1.88 + Math.min(0.85, sr) * 0.32 + flight.overdriveVisual * 0.25) * distMult;
   const camHeight = L * (0.52 + Math.min(0.85, sr) * 0.07) * (0.65 + 0.35 * distMult);
   const totalYaw = flight.yaw + flight.orbitYaw;
-  const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.14;
+  const chasePitch = -flight.pitch * 0.45 + 0.14;
+  const totalPitch = flight.camBias
+    ? (flight.orbitActive ? flight.orbitPitch : chasePitch)
+    : THREE.MathUtils.lerp(chasePitch, flight.orbitPitch, ob);
   const hd = camDist * Math.cos(totalPitch);
   tmpVecA.set(
     flight.position.x + Math.sin(totalYaw) * hd,
@@ -313,8 +363,9 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
     camera.position.addScaledVector(flight.velocity, dt * 0.92);
     camera.position.lerp(tmpVecA, Math.min(1, dt * 9.5));
   }
-  const la = flight.orbitActive && !flight.camBias ? 0 : L * 1.55, cosP = Math.cos(flight.pitch);
-  const rightBias = flight.camBias ? flight.camBias[0] : (flight.orbitActive ? 0 : L * 0.22);
+  const la = flight.camBias ? L * 1.55 : L * 1.55 * (1 - ob);
+  const cosP = Math.cos(flight.pitch);
+  const rightBias = flight.camBias ? flight.camBias[0] : L * 0.22 * (1 - ob);
   const upBias = flight.camBias ? flight.camBias[1] : L * 0.18;
   tmpVecB.set(
     flight.position.x - Math.sin(flight.yaw) * cosP * la + Math.cos(totalYaw) * rightBias,
