@@ -1,23 +1,33 @@
-// v3.0 Combat, Yellow Hexagonal Honeycomb Shield, ESV EXCAVATOR 3D Particle Mining Beam & Hostile Raiders.
+// v3.1 Localized Pale-Gold Honeycomb Shield, Dual MINING_EMITTER_L/R 3D Ore Stream & enemy_raider.glb Combat.
 import * as THREE from 'three';
 import { GAME_CONFIG, ORE_TYPES } from './config.js';
-import { createRadialGlowSprite } from './shipMesh.js';
+import { createRadialGlowSprite, getRadialGlowTexture } from './shipMesh.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
 import { applyPlayerShipDamage } from './physics.js';
 
 const tmpDir = new THREE.Vector3();
 const tmpPosA = new THREE.Vector3();
 const tmpPosB = new THREE.Vector3();
+const tmpIntake = new THREE.Vector3();
 const tmpNormal = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
+const tmpOrthoA = new THREE.Vector3();
+const tmpOrthoB = new THREE.Vector3();
 const UP_Y = new THREE.Vector3(0, 1, 0);
 
-// 1. Yellow Hexagonal Honeycomb Energy Shield (bright hex grid lines + softer translucent yellow hex cells)
+// 1. Soft Localized Pale-Gold Hexagonal Honeycomb Shield (subtle idle breath + crisp directional hit lattice)
 export function createHoneycombShieldRig(shipAssembly) {
   const L = shipAssembly.spec.length;
+  shipAssembly.root.updateMatrixWorld(true);
+  const hullBox = new THREE.Box3().setFromObject(shipAssembly.hullGroup || shipAssembly.root);
+  const hullSize = hullBox.getSize(new THREE.Vector3());
+  const hullCenter = hullBox.getCenter(new THREE.Vector3());
+  shipAssembly.root.worldToLocal(hullCenter);
+
   const uniforms = {
     uHitDir: { value: new THREE.Vector3(0, 0, -1) },
     uHitFlash: { value: 0.0 },
+    uAmbientBreath: { value: 0.0 },
     uTime: { value: 0.0 },
   };
 
@@ -46,6 +56,7 @@ export function createHoneycombShieldRig(shipAssembly) {
       varying vec3 vViewDir;
       uniform vec3 uHitDir;
       uniform float uHitFlash;
+      uniform float uAmbientBreath;
       uniform float uTime;
 
       float hexEdgeDist(vec2 p) {
@@ -59,48 +70,60 @@ export function createHoneycombShieldRig(shipAssembly) {
       }
 
       void main() {
-        if (uHitFlash <= 0.005) discard;
+        if (uHitFlash <= 0.003 && uAmbientBreath <= 0.003) discard;
         vec3 n = normalize(vLocalDir);
-        // Seamless cylindrical-polar hex mapping around vessel hull (22 integer columns around 2*PI)
-        vec2 hp = vec2(atan(n.x, n.z) * (22.0 / 6.2831853), n.y * 7.2);
+        // Seamless 24-column polar hex lattice around vessel
+        vec2 hp = vec2(atan(n.x, n.z) * (24.0 / 6.2831853), n.y * 7.8);
         float dEdge = hexEdgeDist(hp);
 
-        // Crisp bright golden-yellow hexagonal grid lines + paler translucent yellow hex cells
-        float hexLine = 1.0 - smoothstep(0.0, 0.072, dEdge);
-        float hexCell = smoothstep(0.072, 0.145, dEdge);
+        float hexLine = 1.0 - smoothstep(0.0, 0.068, dEdge);
+        float hexCell = smoothstep(0.068, 0.145, dEdge);
 
         float cosHit = dot(n, normalize(uHitDir));
-        float impactCone = pow(max(0.0, cosHit * 0.5 + 0.5), 5.2);
-        float wavePos = (1.0 - uHitFlash) * 1.55;
-        float ripple = exp(-pow(((1.0 - cosHit) - wavePos) / 0.17, 2.0)) * uHitFlash;
-        float rim = pow(1.0 - abs(dot(normalize(vWorldN), normalize(vViewDir))), 1.85);
+        // Tight directional impact cone: ONLY the struck side lights up!
+        float impactCone = pow(max(0.0, cosHit), 3.6);
+        float wavePos = (1.0 - uHitFlash) * 0.92;
+        float ripple = exp(-pow(((1.0 - max(-0.15, cosHit)) - wavePos) / 0.13, 2.0)) * step(-0.05, cosHit) * uHitFlash;
+        float rim = pow(1.0 - abs(dot(normalize(vWorldN), normalize(vViewDir))), 2.2);
 
-        // Bright flare at hit direction, subtle translucent honeycomb shimmer elsewhere
-        float localEnvelope = uHitFlash * (0.065 + 0.14 * rim + 1.75 * impactCone + 0.95 * ripple);
-        vec3 lineCol = vec3(3.35, 2.42, 0.28);
-        vec3 cellCol = vec3(1.18, 0.90, 0.20);
-        vec3 col = lineCol * hexLine * 1.15 + cellCol * hexCell * (0.18 + 0.30 * impactCone);
-        float alpha = clamp((hexLine * 0.88 + hexCell * 0.18) * localEnvelope, 0.0, 0.94);
+        // Whisper-thin translucent golden breath elsewhere (0.016 + 0.036 * rim) so hull PBR stays 100% crisp!
+        float idleEnv = uAmbientBreath * (0.016 + 0.036 * rim) * (0.85 + 0.15 * sin(uTime * 2.2));
+        float hitEnv = uHitFlash * (1.18 * impactCone + 0.76 * ripple);
+        float localEnvelope = idleEnv + hitEnv;
+
+        vec3 lineCol = vec3(1.20, 0.90, 0.24);
+        vec3 cellCol = vec3(0.80, 0.64, 0.18);
+        vec3 col = lineCol * hexLine + cellCol * hexCell * (0.16 + 0.28 * impactCone);
+        float alpha = clamp((hexLine * 0.86 + hexCell * 0.16) * localEnvelope, 0.0, 0.82);
+        if (alpha < 0.002) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,
   });
 
-  const geo = new THREE.SphereGeometry(1.0, 36, 24);
+  const geo = new THREE.SphereGeometry(1.0, 40, 26);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.scale.set(L * 0.44, L * 0.28, L * 0.62);
+  mesh.position.copy(hullCenter);
+  mesh.scale.set(
+    Math.max(L * 0.26, hullSize.x * 0.58 + 1.1),
+    Math.max(L * 0.18, hullSize.y * 0.66 + 1.1),
+    Math.max(L * 0.54, hullSize.z * 0.55 + 1.3)
+  );
   mesh.visible = false;
   shipAssembly.root.add(mesh);
 
   let seenSeq = 0;
+  let calmLingering = 0.0;
+
   return {
     mesh,
     triggerHit(worldHitPos) {
       shipAssembly.root.updateMatrixWorld(true);
-      const localHit = shipAssembly.root.worldToLocal(worldHitPos.clone());
+      const localHit = mesh.worldToLocal(worldHitPos.clone());
       if (localHit.lengthSq() < 1e-4) localHit.set(0, 0, -1);
       uniforms.uHitDir.value.copy(localHit.normalize());
       uniforms.uHitFlash.value = 1.0;
+      calmLingering = 4.2;
       mesh.visible = true;
     },
     update(flight, campaign, dt, elapsed) {
@@ -112,11 +135,15 @@ export function createHoneycombShieldRig(shipAssembly) {
         }
       }
       if (uniforms.uHitFlash.value > 0) {
-        uniforms.uHitFlash.value = Math.max(0, uniforms.uHitFlash.value - dt * 1.25);
-        mesh.visible = !flight.cockpitMode && uniforms.uHitFlash.value > 0.008;
-      } else {
-        mesh.visible = false;
+        uniforms.uHitFlash.value = Math.max(0, uniforms.uHitFlash.value - dt * 1.15);
       }
+      if (calmLingering > 0) {
+        calmLingering = Math.max(0, calmLingering - dt);
+      }
+      const hasShield = (campaign.shield ?? 0) > 0.5;
+      const targetBreath = hasShield ? (calmLingering > 0 ? THREE.MathUtils.clamp(calmLingering / 2.2, 0.22, 1.0) : 0.18) : 0.0;
+      uniforms.uAmbientBreath.value = THREE.MathUtils.lerp(uniforms.uAmbientBreath.value, targetBreath, Math.min(1, dt * 4.0));
+      mesh.visible = !flight.cockpitMode && (uniforms.uHitFlash.value > 0.004 || uniforms.uAmbientBreath.value > 0.004);
     },
     dispose() {
       shipAssembly.root.remove(mesh);
@@ -126,87 +153,76 @@ export function createHoneycombShieldRig(shipAssembly) {
   };
 }
 
-// Build procedural Raider / Precursor Sentinel interceptor (used until enemy_raider.glb is switched to 'glb')
-function buildHostileVesselMesh(spec) {
+// 2. Build Hostile Raider / Sentinel using enemy_raider.glb (with MUZZLE_L / MUZZLE_R & ENGINE_0..1 sockets!)
+function buildHostileVesselInstance(spec) {
   const root = new THREE.Group();
-  const glbClone = MODEL_REGISTRY.enemy_raider?.source === 'glb' ? getRegisteredGlbClone('enemy_raider') : null;
   const isSentinel = spec.faction === 'sentinel';
   const accentHex = isSentinel ? 0xff9b28 : 0xff3b4e;
+  const glbClone = MODEL_REGISTRY.enemy_raider?.source === 'glb' ? getRegisteredGlbClone('enemy_raider') : null;
 
+  let muzzleL = null, muzzleR = null;
   if (glbClone) {
     root.add(glbClone);
-  } else {
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: isSentinel ? 0x1e1a18 : 0x262932,
-      metalness: 0.72,
-      roughness: 0.32,
-    });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: isSentinel ? 0x5c4224 : 0x54222a,
-      metalness: 0.62,
-      roughness: 0.38,
-    });
-    const glowMat = new THREE.MeshBasicMaterial({
-      color: isSentinel ? new THREE.Color(3.4, 1.8, 0.35) : new THREE.Color(3.6, 0.45, 0.55),
-      toneMapped: false,
-    });
+    glbClone.updateMatrixWorld(true);
+    muzzleL = glbClone.getObjectByName('MUZZLE_L');
+    muzzleR = glbClone.getObjectByName('MUZZLE_R');
 
-    // Forward dagger fuselage (-Z nose, +Z twin thruster bells)
-    const body = new THREE.Mesh(new THREE.ConeGeometry(1.65, 11.5, 6), hullMat);
-    body.rotation.x = -Math.PI / 2;
-    body.scale.set(1.15, 0.58, 1.0);
-    root.add(body);
-
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.42, 2.4), glowMat);
-    canopy.position.set(0, 0.48, -1.8);
-    root.add(canopy);
-
-    for (const s of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.24, 3.6), trimMat);
-      wing.position.set(s * 2.8, -0.05, 0.8);
-      wing.rotation.set(0, s * -0.28, s * -0.16);
-      root.add(wing);
-
-      const claw = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 5.4), hullMat);
-      claw.position.set(s * 4.6, -0.18, -0.6);
-      root.add(claw);
-
-      const tipGlow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 1.8), glowMat);
-      tipGlow.position.set(s * 4.6, -0.18, -2.6);
-      root.add(tipGlow);
-
-      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 1.8, 10), hullMat);
-      eng.rotation.x = Math.PI / 2;
-      eng.position.set(s * 1.15, 0, 5.4);
-      root.add(eng);
-
-      const plume = createRadialGlowSprite(accentHex, 3.8, 3.8, 0.88);
-      plume.material.toneMapped = false;
-      plume.position.set(s * 1.15, 0, 6.4);
-      root.add(plume);
+    // Attach twin engine thruster glow & tapered plasma plumes on ENGINE_0 and ENGINE_1
+    for (const engName of ['ENGINE_0', 'ENGINE_1']) {
+      const engNode = glbClone.getObjectByName(engName);
+      if (!engNode) continue;
+      const halo = createRadialGlowSprite(accentHex, 3.6, 3.6, 0.85);
+      halo.material.toneMapped = false;
+      halo.position.set(0, 0, 0.18);
+      const coneGeo = new THREE.CylinderGeometry(0.32, 0.03, 4.2, 10, 1, true);
+      coneGeo.translate(0, -2.1, 0);
+      coneGeo.rotateX(-Math.PI / 2);
+      const cone = new THREE.Mesh(
+        coneGeo,
+        new THREE.MeshBasicMaterial({
+          color: isSentinel ? new THREE.Color(2.2, 1.15, 0.25) : new THREE.Color(2.4, 0.35, 0.48),
+          transparent: true,
+          opacity: 0.76,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+        })
+      );
+      engNode.add(halo, cone);
     }
+  } else {
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x262932, metalness: 0.72, roughness: 0.32 });
+    const body = new THREE.Mesh(new THREE.ConeGeometry(2.2, 16.5, 6), hullMat);
+    body.rotation.x = -Math.PI / 2;
+    root.add(body);
   }
-  return root;
+  return { root, muzzleL, muzzleR };
 }
 
-// Shared 3D faceted ore-chunk geometries (true 3D polyhedra with rock + glowing crystal facets — never 2D dots!)
+// Shared polyhedral 3D ore-chunk geometries (lit PBR rock + glowing crystal vein facets)
 const sharedOreChunkGeos = [
-  new THREE.DodecahedronGeometry(0.68, 0),
-  new THREE.OctahedronGeometry(0.74, 0),
-  new THREE.IcosahedronGeometry(0.64, 0),
+  new THREE.DodecahedronGeometry(0.88, 0),
+  new THREE.IcosahedronGeometry(0.84, 0),
 ];
+
+const SECTOR_VEIN_HEX = {
+  cryo_ore: 0x48e5ff,
+  amethyst_ore: 0xb86bff,
+  amber_ore: 0xffb23f,
+};
 
 export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }) {
   const rootGroup = new THREE.Group();
   scene.add(rootGroup);
 
   let enemies = [];
-  const projectiles = []; // { mesh, pos, vel, dmg, friendly, life, colorHex }
-  const missiles = [];    // { mesh, trailSprites, pos, vel, target, dmg, life }
-  const oreChunks = [];   // { mesh, pos, vel, rotSpd, oreId, tons, scattering, age }
-  const bursts = [];      // { mesh, pos, vel, rotSpd, age, maxAge, baseScale }
+  const projectiles = [];
+  const missiles = [];
+  const oreChunks = [];
+  const bursts = [];
 
-  // ESV EXCAVATOR Twin Blue Particle Mining Beams + Stream Particles
+  // ESV EXCAVATOR Dual Soft Sapphire-Blue Mining Beams (MINING_EMITTER_L & MINING_EMITTER_R -> Ore Vein)
   const miningBeamMat = new THREE.ShaderMaterial({
     transparent: true,
     blending: THREE.AdditiveBlending,
@@ -219,31 +235,36 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       varying vec2 vUv; uniform float uTime;
       void main() {
         float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
-        float core = pow(max(0.0, across), 2.2);
-        // Flowing ionized blue particle pulses traveling between emitter and molten crater
-        float flow = 0.72 + 0.28 * sin(vUv.y * 34.0 - uTime * 28.0);
-        vec3 col = mix(vec3(0.18, 0.68, 3.10), vec3(1.15, 2.85, 4.20), pow(core, 1.8));
-        gl_FragColor = vec4(col, core * flow * 0.85);
+        float core = pow(max(0.0, across), 2.4);
+        float aura = pow(max(0.0, across), 1.25);
+        float flow = 0.78 + 0.22 * sin(vUv.y * 32.0 - uTime * 24.0);
+        float ends = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
+        vec3 col = mix(vec3(0.12, 0.52, 1.65), vec3(0.58, 1.55, 2.35), core);
+        gl_FragColor = vec4(col, (aura * 0.34 + core * 0.52) * flow * ends);
       }
     `,
   });
-  const unitBeamGeo = new THREE.CylinderGeometry(0.32, 0.20, 1.0, 10, 1, true);
+  const unitBeamGeo = new THREE.CylinderGeometry(0.28, 0.16, 1.0, 12, 1, true);
   unitBeamGeo.translate(0, 0.5, 0);
   const miningBeams = [new THREE.Mesh(unitBeamGeo, miningBeamMat), new THREE.Mesh(unitBeamGeo, miningBeamMat)];
   for (const mb of miningBeams) { mb.visible = false; mb.frustumCulled = false; rootGroup.add(mb); }
 
-  // Flowing blue particle dots along the Excavator mining beam
-  const beamPtCount = 42;
+  // Helical Blue Energy Particles around both mining beams — uses radial glow CanvasTexture (ZERO white square blocks!)
+  const beamPtCount = 76;
   const beamPtPos = new Float32Array(beamPtCount * 3);
+  const beamPtCol = new Float32Array(beamPtCount * 3);
   const beamPtGeo = new THREE.BufferGeometry();
   beamPtGeo.setAttribute('position', new THREE.BufferAttribute(beamPtPos, 3));
+  beamPtGeo.setAttribute('color', new THREE.BufferAttribute(beamPtCol, 3));
   const beamPtMat = new THREE.PointsMaterial({
-    color: new THREE.Color(1.1, 2.7, 4.2),
-    size: 1.35,
+    map: getRadialGlowTexture(),
+    vertexColors: true,
+    size: 1.55,
     transparent: true,
-    opacity: 0.9,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.86,
     depthWrite: false,
+    alphaTest: 0.01,
+    blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
   const beamParticles = new THREE.Points(beamPtGeo, beamPtMat);
@@ -253,9 +274,9 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
 
   // ESV ASTRAEA Focused Continuous Phase Laser
   const phaseLaserMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(1.45, 2.95, 4.4),
+    color: new THREE.Color(0.85, 1.95, 2.85),
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.85,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
@@ -264,7 +285,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
   phaseLaserMesh.visible = false;
   phaseLaserMesh.frustumCulled = false;
   rootGroup.add(phaseLaserMesh);
-  const phaseImpactSprite = createRadialGlowSprite(0x7af4ff, 6.5, 6.5, 0.9);
+  const phaseImpactSprite = createRadialGlowSprite(0x6eeeff, 6.2, 6.2, 0.82);
   phaseImpactSprite.material.toneMapped = false;
   phaseImpactSprite.visible = false;
   rootGroup.add(phaseImpactSprite);
@@ -287,21 +308,21 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
     mesh.scale.set(radiusScale, len, radiusScale);
   }
 
-  function spawnShatterBurst(worldPos, colorHex, count = 18, speedScale = 1.0) {
+  function spawnShatterBurst(worldPos, colorHex, count = 16, speedScale = 1.0) {
     const col = new THREE.Color(colorHex);
     const fragMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4654,
+      color: 0x323d4a,
       emissive: col,
-      emissiveIntensity: 1.45,
-      roughness: 0.45,
-      metalness: 0.35,
+      emissiveIntensity: 0.95,
+      roughness: 0.46,
+      metalness: 0.34,
       flatShading: true,
     });
     for (let i = 0; i < count; i++) {
       const geo = sharedOreChunkGeos[i % sharedOreChunkGeos.length];
       const m = new THREE.Mesh(geo, fragMat);
       m.position.copy(worldPos);
-      const sc = (0.55 + (i % 5) * 0.28) * speedScale;
+      const sc = (0.52 + (i % 5) * 0.24) * speedScale;
       m.scale.setScalar(sc);
       rootGroup.add(m);
       const theta = (i / count) * Math.PI * 2 + (i * 0.618);
@@ -314,11 +335,11 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         vel: new THREE.Vector3(Math.cos(theta) * spd, elev * spd, Math.sin(theta) * spd),
         rotSpd: new THREE.Vector3(2.4, -3.1, 1.8),
         age: 0,
-        maxAge: 0.95 + (i % 4) * 0.18,
+        maxAge: 0.92 + (i % 4) * 0.16,
         baseScale: sc,
       });
     }
-    const flash = createRadialGlowSprite(colorHex, 26 * speedScale, 26 * speedScale, 0.95);
+    const flash = createRadialGlowSprite(colorHex, 20 * speedScale, 20 * speedScale, 0.82);
     flash.material.toneMapped = false;
     flash.position.copy(worldPos);
     rootGroup.add(flash);
@@ -329,36 +350,37 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       vel: new THREE.Vector3(),
       rotSpd: new THREE.Vector3(),
       age: 0,
-      maxAge: 0.45,
-      baseScale: 26 * speedScale,
+      maxAge: 0.42,
+      baseScale: 20 * speedScale,
       isFlash: true,
     });
   }
 
   function spawn3DOreChunk(originPos, oreId, tons) {
-    const oreMeta = ORE_TYPES[oreId] || ORE_TYPES.cryo_ore;
-    const col = new THREE.Color(oreMeta.color);
+    const veinHex = SECTOR_VEIN_HEX[oreId] || ORE_TYPES[oreId]?.color || 0x48e5ff;
+    const veinCol = new THREE.Color(veinHex);
+    // PBR-lit rock + subtle crystalline ore vein emissive so 3D facets stand out clearly without white blowout!
     const mat = new THREE.MeshStandardMaterial({
-      color: col.clone().lerp(new THREE.Color(0x3a4856), 0.42),
-      emissive: col,
-      emissiveIntensity: 1.55,
-      roughness: 0.32,
-      metalness: 0.28,
+      color: new THREE.Color(0x2d3947).lerp(veinCol, 0.36),
+      emissive: veinCol,
+      emissiveIntensity: 0.72,
+      roughness: 0.40,
+      metalness: 0.32,
       flatShading: true,
     });
     const geo = sharedOreChunkGeos[oreChunks.length % sharedOreChunkGeos.length];
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(originPos);
-    const sc = 0.72 + Math.min(0.65, tons * 0.22);
-    mesh.scale.set(sc * 1.15, sc * 0.88, sc);
+    const sc = 0.85 + Math.min(0.75, tons * 0.28);
+    mesh.scale.set(sc * 1.18, sc * 0.86, sc * 1.02);
     rootGroup.add(mesh);
 
     oreChunks.push({
       mesh,
       mat,
       pos: originPos.clone(),
-      vel: new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6),
-      rotSpd: new THREE.Vector3(3.2, -2.6, 1.9),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5),
+      rotSpd: new THREE.Vector3(3.4, -2.8, 2.1),
       oreId,
       tons,
       scattering: false,
@@ -376,7 +398,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       rockObj.depleted = true;
       rockObj.root.visible = false;
       rockObj.root.getWorldPosition(tmpPosA);
-      spawnShatterBurst(tmpPosA, rockObj.color, 24, 1.35);
+      spawnShatterBurst(tmpPosA, rockObj.color, 22, 1.35);
       audio.playExplosion();
       if (callouts) callouts.spawn(tmpPosA, `${rockObj.shortName} VEIN DEPLETED`, 'gold');
     }
@@ -392,7 +414,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       enemy.dead = true;
       enemy.root.visible = false;
       const ePos = hitPos || enemy.root.position;
-      spawnShatterBurst(ePos, enemy.faction === 'sentinel' ? 0xffa834 : 0xff4658, 22, 1.25);
+      spawnShatterBurst(ePos, enemy.faction === 'sentinel' ? 0xffa834 : 0xff4658, 22, 1.35);
       audio.playExplosion();
       campaign.creditsCR = Math.round((campaign.creditsCR || 0) + enemy.rewardCR);
       campaign.surveyDataTB = Math.round((campaign.surveyDataTB || 0) + enemy.rewardTB);
@@ -403,8 +425,9 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
   }
 
   function spawnBolt(startPos, dirNorm, speed, dmg, friendly, colorHex, attackerId = null) {
-    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.4), toneMapped: false });
-    const geo = new THREE.CylinderGeometry(0.14, 0.14, friendly ? 3.8 : 3.2, 6);
+    const c = new THREE.Color(colorHex).multiplyScalar(friendly ? 1.85 : 2.1);
+    const mat = new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
+    const geo = new THREE.CylinderGeometry(0.16, 0.16, friendly ? 4.8 : 4.4, 6);
     geo.rotateX(Math.PI / 2);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(startPos);
@@ -419,18 +442,18 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       dmg,
       friendly,
       attackerId,
-      life: friendly ? 1.35 : 1.85,
+      life: friendly ? 1.45 : 1.95,
     });
   }
 
   function spawnSeekerMissile(startPos, forwardDir, targetEnemy) {
-    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 0.6), toneMapped: false });
-    const geo = new THREE.ConeGeometry(0.28, 1.9, 6);
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.55, 0.45), toneMapped: false });
+    const geo = new THREE.ConeGeometry(0.32, 2.2, 6);
     geo.rotateX(Math.PI / 2);
     const mesh = new THREE.Mesh(geo, mat);
-    const glow = createRadialGlowSprite(0xffb84d, 3.4, 3.4, 0.9);
+    const glow = createRadialGlowSprite(0xffb84d, 3.6, 3.6, 0.85);
     glow.material.toneMapped = false;
-    glow.position.z = -0.9;
+    glow.position.z = -1.0;
     mesh.add(glow);
     mesh.position.copy(startPos);
     rootGroup.add(mesh);
@@ -439,7 +462,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       geo,
       mat,
       pos: startPos.clone(),
-      vel: forwardDir.clone().multiplyScalar(145),
+      vel: forwardDir.clone().multiplyScalar(155),
       target: targetEnemy,
       dmg: 68,
       life: 3.6,
@@ -451,8 +474,8 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
     getEnemies() { return enemies; },
     carveOreFromRock,
     damageEnemy,
+    spawnBoltExternal: spawnBolt,
     rebuildForSector(sectorRuntime) {
-      // Clear previous sector entities
       for (const e of enemies) rootGroup.remove(e.root);
       enemies = [];
       while (projectiles.length) { const p = projectiles.pop(); rootGroup.remove(p.mesh); p.geo.dispose(); p.mat.dispose(); }
@@ -463,24 +486,26 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       const specs = sectorRuntime?.layout?.enemies || [];
       for (let i = 0; i < specs.length; i++) {
         const sp = specs[i];
-        const eRoot = buildHostileVesselMesh(sp);
-        eRoot.position.fromArray(sp.position);
-        rootGroup.add(eRoot);
+        const built = buildHostileVesselInstance(sp);
+        built.root.position.fromArray(sp.position);
+        rootGroup.add(built.root);
         enemies.push({
           id: sp.id,
           name: sp.name,
           faction: sp.faction,
           anchor: new THREE.Vector3(sp.position[0], sp.position[1], sp.position[2]),
-          root: eRoot,
+          root: built.root,
+          muzzleL: built.muzzleL,
+          muzzleR: built.muzzleR,
           hp: sp.hp,
           maxHp: sp.maxHp,
           dps: sp.dps,
           rewardCR: sp.rewardCR,
           rewardTB: sp.rewardTB,
-          radius: 8.5,
+          radius: 10.5,
           dead: false,
           phase: i * 1.7,
-          fireCd: 1.2 + i * 0.45,
+          fireCd: 1.1 + i * 0.42,
           hitFlash: 0,
         });
       }
@@ -495,7 +520,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       }
       return list;
     },
-    update({ dt, elapsed, flight, input, shipAssembly, camera, sectorRuntime, droneBay, notifyToast }) {
+    update({ dt, elapsed, flight, input, shipAssembly, sectorRuntime, droneBay, notifyToast }) {
       miningBeamMat.uniforms.uTime.value = elapsed;
       if (gunCooldown > 0) gunCooldown = Math.max(0, gunCooldown - dt);
       if (missileCooldown > 0) missileCooldown = Math.max(0, missileCooldown - dt);
@@ -510,17 +535,32 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
 
       const firingLmb = Boolean(input.lmbHeld && !input.holdG && !input.ctrlHeld);
       const isExcavator = campaign.shipId === 'excavator';
+      const L = shipAssembly.spec.length;
 
-      // Ship forward aim vector
       shipAssembly.root.updateMatrixWorld(true);
       const cosP = Math.cos(flight.pitch);
       const aimDir = new THREE.Vector3(-Math.sin(flight.yaw) * cosP, Math.sin(flight.pitch), -Math.cos(flight.yaw) * cosP).normalize();
 
-      // --- A. ESV EXCAVATOR Blue Particle Mining Beam + Molten Crater + 3D Ore Chunks ---
+      // Compute forward collector intake position (midpoint between MINING_EMITTER_L & MINING_EMITTER_R or NOSE)
+      const emNodes = shipAssembly.miningEmitterNodes;
+      const emitWorldL = new THREE.Vector3();
+      const emitWorldR = new THREE.Vector3();
+      if (emNodes && emNodes[0] && emNodes[1]) {
+        emNodes[0].getWorldPosition(emitWorldL);
+        emNodes[1].getWorldPosition(emitWorldR);
+        tmpIntake.addVectors(emitWorldL, emitWorldR).multiplyScalar(0.5);
+      } else {
+        const mzs = shipAssembly.miningMuzzles || [[-0.15 * L, -0.08 * L, -0.46 * L], [0.15 * L, -0.08 * L, -0.46 * L]];
+        emitWorldL.set(mzs[0][0], mzs[0][1], mzs[0][2]).applyMatrix4(shipAssembly.root.matrixWorld);
+        emitWorldR.set(mzs[1][0], mzs[1][1], mzs[1][2]).applyMatrix4(shipAssembly.root.matrixWorld);
+        tmpIntake.addVectors(emitWorldL, emitWorldR).multiplyScalar(0.5);
+      }
+
+      // --- A. ESV EXCAVATOR Dual MINING_EMITTER_L/R Blue Beams + Helical Particles + PBR 3D Ore Chunks ---
       let activeMiningBeam = false;
       if (isExcavator && firingLmb) {
         activeMiningBeam = true;
-        const maxMineRange = 175;
+        const maxMineRange = 195;
         let bestRock = null;
         let bestDist = maxMineRange;
         let bestHitPos = null;
@@ -533,36 +573,49 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
           if (d > maxMineRange + rk.radius) continue;
           const proj = tmpPosB.dot(aimDir);
           if (proj < 2) continue;
-          // Perpendicular distance from aim ray to rock sphere
           const perpSq = Math.max(0, tmpPosB.lengthSq() - proj * proj);
-          const hitR = rk.radius * 1.45 + 3.5; // forgiving cone assist
+          const hitR = rk.radius * 1.48 + 4.5;
           if (perpSq <= hitR * hitR && d < bestDist) {
             bestDist = d;
             bestRock = rk;
             tmpNormal.copy(flight.position).sub(tmpPosA).normalize();
-            bestHitPos = tmpPosA.clone().addScaledVector(tmpNormal, rk.radius * 0.82);
+            bestHitPos = tmpPosA.clone().addScaledVector(tmpNormal, rk.radius * 0.78);
           }
         }
 
-        const beamEnd = bestHitPos ? bestHitPos : flight.position.clone().addScaledVector(aimDir, 135);
-        const muzzles = shipAssembly.miningMuzzles || [[-2.0, 0, -6.5], [2.0, 0, -6.5]];
-        for (let m = 0; m < 2; m++) {
-          const mz = muzzles[m % muzzles.length];
-          tmpPosA.set(mz[0], mz[1], mz[2]).applyMatrix4(shipAssembly.root.matrixWorld);
-          orientCylinderBetween(miningBeams[m], tmpPosA, beamEnd, bestRock ? 1.15 : 0.72);
-        }
+        const beamEnd = bestHitPos ? bestHitPos : tmpIntake.clone().addScaledVector(aimDir, 145);
+        orientCylinderBetween(miningBeams[0], emitWorldL, beamEnd, bestRock ? 1.15 : 0.72);
+        orientCylinderBetween(miningBeams[1], emitWorldR, beamEnd, bestRock ? 1.15 : 0.72);
 
-        // Flowing blue particles along beam
+        // Helical glowing blue energy motes spiraling around both MINING_EMITTER_L & MINING_EMITTER_R beams
         beamParticles.visible = true;
-        tmpPosA.set(0, 0, -5.5).applyMatrix4(shipAssembly.root.matrixWorld);
         for (let i = 0; i < beamPtCount; i++) {
-          const u = ((i / beamPtCount) + elapsed * (bestRock ? -2.2 : 2.6) + 100.0) % 1.0;
-          const jitter = Math.sin(elapsed * 24 + i * 1.9) * 0.38;
-          beamPtPos[i * 3] = THREE.MathUtils.lerp(tmpPosA.x, beamEnd.x, u) + jitter;
-          beamPtPos[i * 3 + 1] = THREE.MathUtils.lerp(tmpPosA.y, beamEnd.y, u) + Math.cos(elapsed * 19 + i) * 0.38;
-          beamPtPos[i * 3 + 2] = THREE.MathUtils.lerp(tmpPosA.z, beamEnd.z, u);
+          const isLeft = i % 2 === 0;
+          const startOrigin = isLeft ? emitWorldL : emitWorldR;
+          tmpDir.subVectors(beamEnd, startOrigin);
+          const segLen = Math.max(0.1, tmpDir.length());
+          tmpDir.divideScalar(segLen);
+          tmpOrthoA.crossVectors(tmpDir, UP_Y);
+          if (tmpOrthoA.lengthSq() < 1e-4) tmpOrthoA.set(1, 0, 0);
+          else tmpOrthoA.normalize();
+          tmpOrthoB.crossVectors(tmpDir, tmpOrthoA).normalize();
+
+          const u = (((i / beamPtCount) + elapsed * (bestRock ? -1.45 : 1.85)) % 1.0 + 1.0) % 1.0;
+          const spiralAng = u * 18.0 + elapsed * 9.5 + (isLeft ? 0 : Math.PI);
+          const spiralRad = (0.25 + 0.52 * Math.sin(u * Math.PI)) * (bestRock ? 1.0 : 0.55);
+          const ox = THREE.MathUtils.lerp(startOrigin.x, beamEnd.x, u) + (tmpOrthoA.x * Math.cos(spiralAng) + tmpOrthoB.x * Math.sin(spiralAng)) * spiralRad;
+          const oy = THREE.MathUtils.lerp(startOrigin.y, beamEnd.y, u) + (tmpOrthoA.y * Math.cos(spiralAng) + tmpOrthoB.y * Math.sin(spiralAng)) * spiralRad;
+          const oz = THREE.MathUtils.lerp(startOrigin.z, beamEnd.z, u) + (tmpOrthoA.z * Math.cos(spiralAng) + tmpOrthoB.z * Math.sin(spiralAng)) * spiralRad;
+          const b = i * 3;
+          beamPtPos[b] = ox; beamPtPos[b + 1] = oy; beamPtPos[b + 2] = oz;
+
+          const fade = Math.sin(u * Math.PI);
+          beamPtCol[b] = (0.18 + 0.35 * u) * fade;
+          beamPtCol[b + 1] = (0.68 + 0.65 * u) * fade;
+          beamPtCol[b + 2] = (1.35 + 0.55 * u) * fade;
         }
         beamPtGeo.attributes.position.needsUpdate = true;
+        beamPtGeo.attributes.color.needsUpdate = true;
 
         if (bestRock && bestHitPos) {
           bestRock.root.getWorldPosition(tmpPosB);
@@ -589,9 +642,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         beamParticles.visible = false;
       }
 
-      // Update 3D Ore Chunks:
-      // - Chunks <= 30m enter cargo hold!
-      // - If LMB is released (!activeMiningBeam), ALL chunks currently > 30m away immediately scatter & vanish!
+      // Update 3D Polyhedral Ore Chunks: tumble into forward collector intake (<= 30m collect; > 30m scatter on LMB release!)
       const collectR = GAME_CONFIG.miningCollectRadius || 30;
       for (let i = oreChunks.length - 1; i >= 0; i--) {
         const ch = oreChunks[i];
@@ -599,9 +650,9 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         ch.mesh.rotation.y += ch.rotSpd.y * dt;
         ch.mesh.rotation.z += ch.rotSpd.z * dt;
 
-        const distToShip = ch.pos.distanceTo(flight.position);
+        const distToIntake = ch.pos.distanceTo(tmpIntake);
+        const distToShip = Math.min(distToIntake, ch.pos.distanceTo(flight.position));
         if (!ch.scattering && !activeMiningBeam && distToShip > collectR) {
-          // Released LMB mid-stream -> chunks beyond 30m lose containment, scatter outward & vanish!
           ch.scattering = true;
           ch.scatterAge = 0;
           tmpDir.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
@@ -623,8 +674,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         }
 
         if (distToShip <= collectR) {
-          // Entered <= 30m capture envelope -> snap rapidly into hold or collect immediately
-          if (distToShip <= 7.5) {
+          if (distToIntake <= 4.2 || distToShip <= 5.5) {
             const added = campaign.addOreToCargo(ch.oreId, ch.tons);
             if (added > 0) {
               audio.playMiningTick();
@@ -636,13 +686,12 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
             oreChunks.splice(i, 1);
             continue;
           }
-          tmpDir.subVectors(flight.position, ch.pos).normalize();
-          ch.pos.addScaledVector(tmpDir, 105 * dt);
+          tmpDir.subVectors(tmpIntake, ch.pos).normalize();
+          ch.pos.addScaledVector(tmpDir, 108 * dt);
           ch.mesh.position.copy(ch.pos);
         } else {
-          // Guided tractor stream along blue particle beam toward ship
-          tmpDir.subVectors(flight.position, ch.pos).normalize();
-          ch.vel.lerp(tmpDir.multiplyScalar(76), Math.min(1, dt * 8.5));
+          tmpDir.subVectors(tmpIntake, ch.pos).normalize();
+          ch.vel.lerp(tmpDir.multiplyScalar(78), Math.min(1, dt * 8.5));
           ch.pos.addScaledVector(ch.vel, dt);
           ch.mesh.position.copy(ch.pos);
         }
@@ -652,14 +701,13 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       phaseLaserMesh.visible = false;
       phaseImpactSprite.visible = false;
 
-      // Soft aim-assist toward enemy closest to forward reticle (within ~9 degrees)
       let aimedEnemy = null;
-      let bestAimDot = 0.982;
+      let bestAimDot = 0.980;
       for (const e of enemies) {
         if (e.dead) continue;
         tmpDir.subVectors(e.root.position, flight.position);
         const d = tmpDir.length();
-        if (d > 460 || d < 1) continue;
+        if (d > 480 || d < 1) continue;
         tmpDir.divideScalar(d);
         const dot = tmpDir.dot(aimDir);
         if (dot > bestAimDot) { bestAimDot = dot; aimedEnemy = e; }
@@ -670,15 +718,15 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         const wType = campaign.shipSpec.weaponType;
         if ((wType === 'twin_pulse' || wType === 'pulse_cannon') && gunCooldown <= 0) {
           gunCooldown = 0.145;
-          for (const sx of [-2.4, 2.4]) {
-            tmpPosA.set(sx, -0.2, -5.8).applyMatrix4(shipAssembly.root.matrixWorld);
-            spawnBolt(tmpPosA, fireVec, 430 + flight.speed * 0.5, 16, true, 0x4ef6ff);
+          for (const sx of [-0.15 * L, 0.15 * L]) {
+            tmpPosA.set(sx, -0.02 * L, -0.46 * L).applyMatrix4(shipAssembly.root.matrixWorld);
+            spawnBolt(tmpPosA, fireVec, 440 + flight.speed * 0.5, 16, true, 0x4ef6ff);
           }
           audio.playPulseCannon();
         } else if (wType === 'phase_laser') {
-          tmpPosA.set(0, 0.1, -7.2).applyMatrix4(shipAssembly.root.matrixWorld);
-          const laserEnd = aimedEnemy ? aimedEnemy.root.position.clone() : flight.position.clone().addScaledVector(aimDir, 360);
-          orientCylinderBetween(phaseLaserMesh, tmpPosA, laserEnd, 0.82);
+          tmpPosA.set(0, 0.01 * L, -0.48 * L).applyMatrix4(shipAssembly.root.matrixWorld);
+          const laserEnd = aimedEnemy ? aimedEnemy.root.position.clone() : flight.position.clone().addScaledVector(aimDir, 380);
+          orientCylinderBetween(phaseLaserMesh, tmpPosA, laserEnd, 0.85);
           if (aimedEnemy) {
             phaseImpactSprite.visible = true;
             phaseImpactSprite.position.copy(laserEnd);
@@ -687,15 +735,14 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         } else if (wType === 'heavy_missile' || wType === 'heavy_salvo') {
           if (gunCooldown <= 0) {
             gunCooldown = 0.32;
-            for (const sx of [-3.2, 3.2]) {
-              tmpPosA.set(sx, 0.1, -8.5).applyMatrix4(shipAssembly.root.matrixWorld);
-              spawnBolt(tmpPosA, fireVec, 390 + flight.speed * 0.5, 34, true, 0xffd268);
+            for (const sx of [-0.14 * L, 0.14 * L]) {
+              tmpPosA.set(sx, 0.01 * L, -0.46 * L).applyMatrix4(shipAssembly.root.matrixWorld);
+              spawnBolt(tmpPosA, fireVec, 400 + flight.speed * 0.5, 34, true, 0xffd268);
             }
             audio.playPulseCannon();
           }
           if (missileCooldown <= 0) {
             missileCooldown = 1.28;
-            // Find any live enemy within 480m for seeker lock
             let lockTarget = aimedEnemy;
             if (!lockTarget) {
               let minD = 480;
@@ -705,60 +752,79 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
                 if (d < minD) { minD = d; lockTarget = e; }
               }
             }
-            tmpPosA.set(0, 0.9, -6.2).applyMatrix4(shipAssembly.root.matrixWorld);
+            tmpPosA.set(0, 0.06 * L, -0.38 * L).applyMatrix4(shipAssembly.root.matrixWorld);
             spawnSeekerMissile(tmpPosA, aimDir, lockTarget);
           }
         }
       }
 
-      // --- C. Update Hostile Raiders & Precursor Sentinels ---
+      // --- C. Update enemy_raider.glb Raiders (firing twin dark-crimson bolts from MUZZLE_L & MUZZLE_R!) ---
       const liveDroneTargets = droneBay?.getActiveWorldDrones ? droneBay.getActiveWorldDrones() : [];
       for (const e of enemies) {
         if (e.dead) continue;
         const distPlayer = e.root.position.distanceTo(flight.position);
-        if (distPlayer < 385) {
-          // Combat engagement maneuver: circle-strafe around player vessel
-          const orbitAng = elapsed * 0.52 + e.phase;
+        if (distPlayer < 410) {
+          const orbitAng = elapsed * 0.50 + e.phase;
           tmpPosA.set(
-            flight.position.x + Math.cos(orbitAng) * 115,
+            flight.position.x + Math.cos(orbitAng) * 124,
             flight.position.y + Math.sin(orbitAng * 1.4) * 24,
-            flight.position.z + Math.sin(orbitAng) * 115
+            flight.position.z + Math.sin(orbitAng) * 124
           );
           tmpDir.subVectors(tmpPosA, e.root.position);
           if (tmpDir.lengthSq() > 1) tmpDir.normalize();
-          e.root.position.addScaledVector(tmpDir, 44 * dt);
-          e.root.lookAt(flight.position);
+          e.root.position.addScaledVector(tmpDir, 46 * dt);
+          // Raider nose is -Z -> lookAt in Three.js points +Z for Object3D unless rotated, wait:
+          // Let's orient -Z nose toward target cleanly using Matrix4.lookAt(eye, target, up)!
+          tmpPosB.copy(flight.position);
+          e.root.lookAt(
+            e.root.position.x - (tmpPosB.x - e.root.position.x),
+            e.root.position.y - (tmpPosB.y - e.root.position.y),
+            e.root.position.z - (tmpPosB.z - e.root.position.z)
+          );
 
           e.fireCd -= dt;
-          if (e.fireCd <= 0 && distPlayer < 355) {
-            e.fireCd = 1.15 + (e.phase % 0.45);
-            // 22% chance to fire at a nearby deployed player drone (if within 180m) so drone HP / repair bay matters!
+          if (e.fireCd <= 0 && distPlayer < 375) {
+            e.fireCd = 1.18 + (e.phase % 0.42);
             let shotTargetPos = flight.position;
             if (liveDroneTargets.length > 0 && ((Math.floor(elapsed * 7 + e.phase) % 5) === 0)) {
               const dPick = liveDroneTargets[Math.floor(elapsed) % liveDroneTargets.length];
-              if (dPick && dPick.pos.distanceTo(e.root.position) < 210) shotTargetPos = dPick.pos;
+              if (dPick && dPick.pos.distanceTo(e.root.position) < 220) shotTargetPos = dPick.pos;
             }
-            tmpDir.subVectors(shotTargetPos, e.root.position).normalize();
-            spawnBolt(e.root.position, tmpDir, 245, e.dps * 1.15, false, e.faction === 'sentinel' ? 0xff9a2e : 0xff3b52, e.id);
+
+            e.root.updateMatrixWorld(true);
+            const boltHex = e.faction === 'sentinel' ? 0xff8a24 : 0xd92638;
+            if (e.muzzleL && e.muzzleR) {
+              for (const mzNode of [e.muzzleL, e.muzzleR]) {
+                mzNode.getWorldPosition(tmpPosA);
+                tmpDir.subVectors(shotTargetPos, tmpPosA).normalize();
+                spawnBolt(tmpPosA, tmpDir, 255, e.dps * 0.58, false, boltHex, e.id);
+              }
+            } else {
+              tmpDir.subVectors(shotTargetPos, e.root.position).normalize();
+              spawnBolt(e.root.position, tmpDir, 255, e.dps * 1.15, false, boltHex, e.id);
+            }
           }
         } else {
-          // Calm figure-8 patrol around anchor
           const pAng = elapsed * 0.34 + e.phase;
           tmpPosA.set(
-            e.anchor.x + Math.cos(pAng) * 48,
+            e.anchor.x + Math.cos(pAng) * 52,
             e.anchor.y + Math.sin(pAng * 2.0) * 10,
-            e.anchor.z + Math.sin(pAng) * 42
+            e.anchor.z + Math.sin(pAng) * 46
           );
           tmpDir.subVectors(tmpPosA, e.root.position);
           if (tmpDir.length() > 1.0) {
-            tmpPosB.copy(e.root.position).add(tmpDir);
-            e.root.lookAt(tmpPosB);
-            e.root.position.addScaledVector(tmpDir.normalize(), 24 * dt);
+            e.root.lookAt(
+              e.root.position.x - tmpDir.x,
+              e.root.position.y - tmpDir.y,
+              e.root.position.z - tmpDir.z
+            );
+            e.root.position.addScaledVector(tmpDir.normalize(), 25 * dt);
           }
         }
       }
 
       // --- D. Step Projectiles & Homing Missiles ---
+      const shipHitRadius = Math.max(8.5, shipAssembly.spec.length * 0.42);
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.life -= dt;
@@ -769,25 +835,23 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         if (p.friendly) {
           for (const e of enemies) {
             if (e.dead) continue;
-            if (p.pos.distanceTo(e.root.position) <= e.radius + 2.2) {
+            if (p.pos.distanceTo(e.root.position) <= e.radius + 2.5) {
               damageEnemy(e, p.dmg, p.pos);
-              spawnShatterBurst(p.pos, 0x5ef8ff, 5, 0.45);
+              spawnShatterBurst(p.pos, 0x5ef8ff, 5, 0.42);
               hit = true;
               break;
             }
           }
         } else {
-          // Check hit against deployed drones first
           for (const dr of liveDroneTargets) {
             if (p.pos.distanceTo(dr.pos) <= 3.2) {
               if (droneBay?.damageEquippedDrone) droneBay.damageEquippedDrone(dr.uid, p.dmg, p.pos);
-              spawnShatterBurst(p.pos, 0xff5a4e, 6, 0.45);
+              spawnShatterBurst(p.pos, 0xff5a4e, 5, 0.42);
               hit = true;
               break;
             }
           }
-          // Check hit against player ship -> triggers Yellow Hexagonal Honeycomb Shield!
-          if (!hit && p.pos.distanceTo(flight.position) <= Math.max(6.5, shipAssembly.spec.length * 0.38)) {
+          if (!hit && p.pos.distanceTo(flight.position) <= shipHitRadius) {
             const res = applyPlayerShipDamage(campaign, flight, p.dmg, elapsed, p.pos, p.attackerId);
             if (res.shieldAbsorbed > 0) audio.playShieldHit();
             else audio.playArmorHit();
@@ -812,7 +876,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         m.life -= dt;
         if (m.target && !m.target.dead) {
           tmpDir.subVectors(m.target.root.position, m.pos).normalize();
-          m.vel.lerp(tmpDir.multiplyScalar(195), Math.min(1, dt * 5.8));
+          m.vel.lerp(tmpDir.multiplyScalar(205), Math.min(1, dt * 5.8));
         }
         m.pos.addScaledVector(m.vel, dt);
         m.mesh.position.copy(m.pos);
@@ -821,7 +885,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         let hit = false;
         for (const e of enemies) {
           if (e.dead) continue;
-          if (m.pos.distanceTo(e.root.position) <= e.radius + 4.0) {
+          if (m.pos.distanceTo(e.root.position) <= e.radius + 4.5) {
             damageEnemy(e, m.dmg, m.pos);
             spawnShatterBurst(m.pos, 0xffbe55, 14, 0.95);
             audio.playExplosion();
@@ -849,8 +913,8 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
         }
         const u = b.age / b.maxAge;
         if (b.isFlash) {
-          b.mesh.scale.setScalar(b.baseScale * (0.6 + u * 1.6));
-          b.mesh.material.opacity = (1.0 - u) * 0.95;
+          b.mesh.scale.setScalar(b.baseScale * (0.6 + u * 1.5));
+          b.mesh.material.opacity = (1.0 - u) * 0.85;
         } else {
           b.pos.addScaledVector(b.vel, dt);
           b.mesh.position.copy(b.pos);

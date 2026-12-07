@@ -212,8 +212,15 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
       }
 
-      // Collect 3D Entities for Back-to-Front Painter's Depth Sort
+      // Collect 3D Entities for Back-to-Front Painter's Depth Sort + Deferred Anti-Overlap Label Queue
       const drawQueue = [];
+      const labelQueue = [];
+      const queue3DLabel = (text, x, y, col = '#e8eef5', size = 10.8, anchorX = x, anchorY = y) => {
+        ctx.font = `700 ${size}px "Segoe UI", sans-serif`;
+        const halfW = ctx.measureText(text).width * 0.5 + 8;
+        labelQueue.push({ text, x, y, origY: y, col, size, halfW, anchorX, anchorY });
+      };
+
       const pushNode = (pos3, elevBias, renderFn) => {
         const wy = (pos3[1] || 0) + elevBias;
         const topPt = project3D(pos3[0], wy, pos3[2]);
@@ -221,7 +228,6 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         drawQueue.push({ depth: topPt.depth, topPt, planePt, wy, renderFn });
       };
 
-      // Helper to draw vertical 3D holographic elevation stalk from ecliptic y=0 plane to 3D object
       const drawStalk = (planePt, topPt, col = 'rgba(111, 216, 230, 0.42)') => {
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.1;
@@ -232,7 +238,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
 
       // Hazards
       for (const hObj of viewLayout.hazards) {
-        pushNode(hObj.position, 0, (top, base) => {
+        pushNode(hObj.position, 0, (top) => {
           const hr = Math.min(72, hObj.radius * 0.14 * top.persp);
           ctx.fillStyle = 'rgba(255, 130, 56, 0.08)';
           ctx.strokeStyle = 'rgba(255, 152, 72, 0.42)';
@@ -251,13 +257,12 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           ctx.strokeStyle = '#7af5c8';
           ctx.lineWidth = 1.5;
           ctx.beginPath(); ctx.ellipse(top.sx, top.sy, rx, ry, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          // Mini rock pips inside belt
           ctx.fillStyle = '#a8ffe2';
           for (let k = 0; k < 5; k++) {
             const ka = k * 1.25;
             ctx.fillRect(top.sx + Math.cos(ka) * rx * 0.55 - 1.5, top.sy + Math.sin(ka) * ry * 0.55 - 1.5, 3, 3);
           }
-          drawLabel(belt.name, top.sx, top.sy - ry - 6, '#7af5c8', 10.5);
+          queue3DLabel(belt.name, top.sx, top.sy - ry - 7, '#7af5c8', 10.5, top.sx, top.sy - ry);
           clickTargets.push({ kind: 'waypoint', name: belt.name, worldPos: belt.position, x: top.sx, y: top.sy, r: 24 });
         });
       }
@@ -270,13 +275,11 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           const pr = Math.min(36, Math.max(12, p.radius * 0.068 * top.persp));
           const sr = Math.min(68, (p.slingshotRadius || p.radius * 1.8) * 0.08 * top.persp);
 
-          // 3D Slingshot orbital ellipse
           ctx.strokeStyle = isSing ? 'rgba(242, 180, 90, 0.44)' : 'rgba(111, 216, 230, 0.36)';
           ctx.lineWidth = 1.1; ctx.setLineDash([5, 4]);
           ctx.beginPath(); ctx.ellipse(top.sx, top.sy, sr, sr * Math.max(0.36, sinP), 0, 0, Math.PI * 2); ctx.stroke();
           ctx.setLineDash([]);
 
-          // Shaded 3D Celestial Sphere
           const grad = ctx.createRadialGradient(top.sx - pr * 0.32, top.sy - pr * 0.32, pr * 0.1, top.sx, top.sy, pr);
           grad.addColorStop(0, p.bandColor || '#b8dcff');
           grad.addColorStop(0.65, p.baseColor || '#3c6282');
@@ -291,7 +294,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
             ctx.lineWidth = 2.2;
             ctx.beginPath(); ctx.ellipse(top.sx, top.sy, pr * 1.85, pr * 0.56, -0.22, 0, Math.PI * 2); ctx.stroke();
           }
-          drawLabel(p.name, top.sx, top.sy + pr + 14, '#e8eef5', 11);
+          queue3DLabel(p.name, top.sx, top.sy + pr + 15, '#e8eef5', 11, top.sx, top.sy + pr);
           clickTargets.push({ kind: 'waypoint', name: p.name, worldPos: p.position, x: top.sx, y: top.sy, r: Math.max(24, pr + 10) });
         });
       }
@@ -305,7 +308,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           ctx.moveTo(top.sx, top.sy - 9); ctx.lineTo(top.sx + 9, top.sy);
           ctx.lineTo(top.sx, top.sy + 9); ctx.lineTo(top.sx - 9, top.sy); ctx.closePath();
           ctx.stroke();
-          drawLabel(m.name, top.sx, top.sy - 13, '#f2b45a', 10.5);
+          queue3DLabel(m.name, top.sx, top.sy - 14, '#f2b45a', 10.5, top.sx, top.sy - 9);
           clickTargets.push({ kind: 'waypoint', name: m.name, worldPos: m.position, x: top.sx, y: top.sy, r: 20 });
         });
       }
@@ -316,7 +319,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           drawStalk(base, top, sat.repaired ? 'rgba(111, 216, 230, 0.45)' : 'rgba(255, 168, 76, 0.45)');
           ctx.fillStyle = sat.repaired ? '#6fd8e6' : '#f2b45a';
           ctx.beginPath(); ctx.arc(top.sx, top.sy, 4.6, 0, Math.PI * 2); ctx.fill();
-          drawLabel(`${sat.name} [${sat.repaired ? 'ON' : 'OFF'}]`, top.sx, top.sy - 9, '#cbd6e2', 10);
+          queue3DLabel(`${sat.name} [${sat.repaired ? 'ON' : 'OFF'}]`, top.sx, top.sy - 10, '#cbd6e2', 10, top.sx, top.sy - 5);
           clickTargets.push({ kind: 'waypoint', name: sat.name, worldPos: sat.position, x: top.sx, y: top.sy, r: 18 });
         });
       }
@@ -329,7 +332,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           ctx.fillRect(top.sx - 5, top.sy - 5, 10, 10);
           ctx.strokeStyle = '#6fd8e6'; ctx.lineWidth = 1.8;
           ctx.beginPath(); ctx.ellipse(top.sx, top.sy, 14, 8, 0, 0, Math.PI * 2); ctx.stroke();
-          drawLabel('THE MERIDIAN ARK [3D HANGAR]', top.sx, top.sy - 14, '#6fd8e6', 11);
+          queue3DLabel('THE MERIDIAN ARK [3D HANGAR]', top.sx, top.sy - 15, '#6fd8e6', 11, top.sx, top.sy - 9);
           clickTargets.push({ kind: 'waypoint', name: viewLayout.station.name, worldPos: viewLayout.station.position, x: top.sx, y: top.sy, r: 24 });
         });
       }
@@ -342,7 +345,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           ctx.strokeStyle = col; ctx.lineWidth = 2.4;
           ctx.beginPath(); ctx.arc(top.sx, top.sy, 10, 0, Math.PI * 2); ctx.stroke();
           ctx.beginPath(); ctx.arc(top.sx, top.sy, 5, 0, Math.PI * 2); ctx.stroke();
-          drawLabel(gate.name, top.sx, top.sy - 15, gate.active ? '#e8f8ff' : '#f2b45a', 11);
+          queue3DLabel(gate.name, top.sx, top.sy - 16, gate.active ? '#e8f8ff' : '#f2b45a', 11, top.sx, top.sy - 10);
           clickTargets.push({ kind: 'waypoint', name: gate.name, worldPos: gate.position, x: top.sx, y: top.sy, r: 24 });
         });
       }
@@ -365,12 +368,50 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           ctx.lineTo(top.sx - 6, top.sy + 6);
           ctx.closePath();
           ctx.fill();
-          drawLabel(`YOU · ${campaign.shipSpec.name}`, top.sx, top.sy + 18, '#ffe27a', 10.5);
+          queue3DLabel(`YOU · ${campaign.shipSpec.name}`, top.sx, top.sy + 19, '#ffe27a', 10.5, top.sx, top.sy + 7);
         });
       }
 
       drawQueue.sort((a, b) => b.depth - a.depth);
       for (const item of drawQueue) item.renderFn(item.topPt, item.planePt);
+
+      // Multi-pass Y-sorted anti-overlap relaxation for 3D projected labels (dx < 135px & dy < 18px -> push apart!)
+      const minYBound = mapY + 20;
+      const maxYBound = mapY + mapH - 28;
+      for (let pass = 0; pass < 7; pass++) {
+        labelQueue.sort((a, b) => a.y - b.y);
+        for (let i = 0; i < labelQueue.length; i++) {
+          const a = labelQueue[i];
+          a.x = Math.max(mapX + a.halfW + 6, Math.min(mapX + mapW - a.halfW - 6, a.x));
+          for (let j = i + 1; j < labelQueue.length; j++) {
+            const b = labelQueue[j];
+            const xThresh = Math.max(134, a.halfW + b.halfW + 6);
+            if (Math.abs(a.x - b.x) < xThresh && Math.abs(b.y - a.y) < 18.5) {
+              const push = (18.5 - Math.abs(b.y - a.y)) * 0.55 + 0.6;
+              a.y = Math.max(minYBound, a.y - push);
+              b.y = Math.min(maxYBound, b.y + push);
+            }
+          }
+        }
+      }
+
+      ctx.textAlign = 'center';
+      for (const lbl of labelQueue) {
+        if (Math.abs(lbl.y - lbl.origY) > 10) {
+          ctx.strokeStyle = 'rgba(150, 210, 235, 0.32)';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(lbl.anchorX, lbl.anchorY);
+          ctx.lineTo(lbl.x, lbl.y > lbl.anchorY ? lbl.y - 10 : lbl.y + 3);
+          ctx.stroke();
+        }
+        ctx.font = `700 ${lbl.size}px "Segoe UI", sans-serif`;
+        ctx.strokeStyle = 'rgba(2, 6, 12, 0.90)';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(lbl.text, lbl.x, lbl.y);
+        ctx.fillStyle = lbl.col;
+        ctx.fillText(lbl.text, lbl.x, lbl.y);
+      }
 
       // 3D Gimbal Orientation Badge in bottom-left of viewport
       ctx.textAlign = 'left';

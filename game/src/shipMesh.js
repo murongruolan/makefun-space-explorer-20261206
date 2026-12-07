@@ -426,13 +426,15 @@ export function buildMiningExcavatorBarge(spec, suite) {
   };
 }
 
-export function createPlayableShipAssembly(shipId = 'swiftwing') {
-  const spec = PLAYABLE_SHIPS[shipId] || PLAYABLE_SHIPS.swiftwing;
+export function createPlayableShipAssembly(shipIdOrSpec = 'swiftwing') {
+  const shipKey = typeof shipIdOrSpec === 'string' ? shipIdOrSpec : (shipIdOrSpec?.id || 'swiftwing');
+  const spec = PLAYABLE_SHIPS[shipKey] || PLAYABLE_SHIPS.swiftwing;
   const regKey = spec.id === 'excavator' ? 'ship_miner' : `ship_${spec.id}`;
-  const cockpitCamPos = spec.id === 'astraea' ? [-0.52, 1.38, 1.05]
-    : spec.id === 'heliopause' ? [-0.12, 0.96, -1.15]
-    : spec.id === 'excavator' ? [0.0, 1.02, -0.35]
-    : [0.0, 0.68, -0.45];
+  const scRatio = spec.length / 7.4;
+  const cockpitCamPos = spec.id === 'astraea' ? [-0.52 * scRatio, 1.38 * scRatio, 1.05 * scRatio]
+    : spec.id === 'heliopause' ? [-0.12 * scRatio, 0.96 * scRatio, -1.15 * scRatio]
+    : spec.id === 'excavator' ? [0.0, 1.02 * scRatio, -0.35 * scRatio]
+    : [0.0, 0.68 * scRatio, -0.45 * scRatio];
   const glbClone = MODEL_REGISTRY[regKey]?.source === 'glb' ? getRegisteredGlbClone(regKey) : null;
   if (glbClone) {
     const L = spec.length;
@@ -445,6 +447,14 @@ export function createPlayableShipAssembly(shipId = 'swiftwing') {
       : [{ position: new THREE.Vector3(0, 0, L * 0.48), radius: L * 0.025 }];
     const { navL, navR, noseOffset } = extracted;
     addNavLights(root, navL, navR);
+
+    // Extract MINING_EMITTER_L / MINING_EMITTER_R & NOSE nodes on ship_miner.glb
+    const emLNode = glbClone.getObjectByName('MINING_EMITTER_L');
+    const emRNode = glbClone.getObjectByName('MINING_EMITTER_R');
+    const noseNode = glbClone.getObjectByName('NOSE');
+    const miningEmitterNodes = (emLNode && emRNode) ? [emLNode, emRNode] : null;
+    const miningMuzzles = [[-0.15 * L, -0.09 * L, -0.48 * L], [0.15 * L, -0.09 * L, -0.48 * L]];
+
     const rcsX = Math.min(Math.abs(navR[0]), 0.18 * L);
     const rcsSockets = [
       { pos: [-rcsX, 0, -0.22 * L], dir: [-1, 0, -0.25], side: -1 },
@@ -452,7 +462,22 @@ export function createPlayableShipAssembly(shipId = 'swiftwing') {
       { pos: [rcsX, 0, -0.22 * L], dir: [1, 0, -0.25], side: 1 },
       { pos: [rcsX, 0, 0.26 * L], dir: [1, 0, 0.25], side: 1 },
     ];
-    return { hullGroup: glbClone, spinParts: [], engineSockets, rcsSockets, navL, navR, nosePos: noseOffset, cockpitCamPos, root, spec };
+    return {
+      hullGroup: glbClone,
+      isGlbBacked: true,
+      spinParts: [],
+      engineSockets,
+      rcsSockets,
+      navL,
+      navR,
+      nosePos: noseOffset,
+      noseNode,
+      miningEmitterNodes,
+      miningMuzzles,
+      cockpitCamPos,
+      root,
+      spec,
+    };
   }
 
   const suite = bakeHardSurfacePbrSuite(spec.id, spec.palette, spec.hullCode);
@@ -464,5 +489,5 @@ export function createPlayableShipAssembly(shipId = 'swiftwing') {
   root.name = `vessel_${spec.id}`;
   root.add(built.hullGroup);
   attachStandardVesselSockets(root, built.engineSockets, built.navL, built.navR, built.nosePos);
-  return { ...built, cockpitCamPos, root, spec };
+  return { ...built, isGlbBacked: false, cockpitCamPos, root, spec };
 }

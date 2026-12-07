@@ -179,7 +179,9 @@ export function createTacticalCompassRig(worldScene) {
       root.visible = show;
       if (!show) return;
 
-      root.position.set(flight.position.x, flight.position.y - 1.05, flight.position.z);
+      const cScale = (campaign?.shipSpec?.length || 24.0) / 8.8;
+      root.scale.setScalar(cScale);
+      root.position.set(flight.position.x, flight.position.y - 0.95 * cScale, flight.position.z);
 
       // Heading Vector (#5eeeff) along vessel -Z forward axis
       const cosP = Math.cos(flight.pitch);

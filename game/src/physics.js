@@ -283,9 +283,9 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
   flight.zoomMult = THREE.MathUtils.lerp(flight.zoomMult ?? 1.0, flight.zoomTarget, Math.min(1, dt * 10.5));
 
   if (flight.cockpitMode) {
-    shipAssembly.root.visible = true;
+    shipAssembly.root.visible = false;
     shipAssembly.root.updateMatrixWorld(true);
-    const bridgeOff = shipAssembly.cockpitCamPos || shipAssembly.nosePos || [0, L * 0.12, -L * 0.10];
+    const bridgeOff = shipAssembly.nosePos || [0, L * 0.06, -L * 0.42];
     tmpVecA.set(bridgeOff[0], bridgeOff[1], bridgeOff[2]).applyQuaternion(shipAssembly.root.quaternion).add(flight.position);
     camera.position.copy(tmpVecA);
     const lookPitch = flight.pitch + (flight.orbitActive ? -flight.orbitPitch * 0.65 : -0.035);
@@ -298,8 +298,8 @@ export function syncShipTransformAndCamera(shipAssembly, camera, flight, warpPro
 
   shipAssembly.root.visible = true;
   const distMult = (flight.camBias ? flight.camBias[2] : 1.0) * (flight.camBias ? 1.0 : flight.zoomMult);
-  const camDist = L * (2.35 + Math.min(0.85, sr) * 0.36 + flight.overdriveVisual * 0.28) * distMult;
-  const camHeight = L * (0.68 + Math.min(0.85, sr) * 0.08) * (0.65 + 0.35 * distMult);
+  const camDist = L * (1.88 + Math.min(0.85, sr) * 0.32 + flight.overdriveVisual * 0.25) * distMult;
+  const camHeight = L * (0.52 + Math.min(0.85, sr) * 0.07) * (0.65 + 0.35 * distMult);
   const totalYaw = flight.yaw + flight.orbitYaw;
   const totalPitch = flight.orbitActive ? flight.orbitPitch : -flight.pitch * 0.45 + 0.14;
   const hd = camDist * Math.cos(totalPitch);

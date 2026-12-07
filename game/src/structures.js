@@ -240,8 +240,30 @@ export function buildOrbitalRelaySatellite(satSpec) {
   root.position.fromArray(satSpec.position);
   const glbClone = MODEL_REGISTRY.relay_satellite?.source === 'glb' ? getRegisteredGlbClone('relay_satellite') : null;
   const wingPivot = new THREE.Group();
+  const beaconMat = new THREE.MeshBasicMaterial({ color: satSpec.repaired ? new THREE.Color(0.3, 2.6, 1.7) : new THREE.Color(2.6, 0.3, 0.25), toneMapped: false });
+  const beaconSprite = createRadialGlowSprite(satSpec.repaired ? 0x3effc8 : 0xff3b3b, 7.8, 7.8, 0.78);
+  const glbCoreMats = [];
+
   if (glbClone) {
     root.add(glbClone);
+    glbClone.updateMatrixWorld(true);
+    glbClone.traverse((c) => {
+      if (c.isMesh && c.material && /glow_core/i.test(c.material.name || '')) {
+        const cm = c.material.clone();
+        cm.emissive.setHex(satSpec.repaired ? 0x2ef5b8 : 0xff3b3b);
+        cm.color.setHex(satSpec.repaired ? 0x5effd2 : 0xff6258);
+        c.material = cm;
+        glbCoreMats.push(cm);
+      }
+    });
+    const beaconNode = glbClone.getObjectByName('BEACON_LIGHT');
+    if (beaconNode) {
+      beaconSprite.position.set(0, 0, 0);
+      beaconNode.add(beaconSprite);
+    } else {
+      beaconSprite.position.set(0, 3.0, 0);
+      root.add(beaconSprite);
+    }
   } else {
     addS(root, new THREE.CylinderGeometry(0.15 * S, 0.15 * S, 0.56 * S, 8, 1), mats.goldFoilMat);
     addS(root, new THREE.LatheGeometry([new THREE.Vector2(0.01, 0), new THREE.Vector2(0.18 * S, 0.04 * S), new THREE.Vector2(0.32 * S, 0.14 * S)], 20), mats.tankMat, 0, 0.3 * S, 0);
@@ -251,25 +273,30 @@ export function buildOrbitalRelaySatellite(satSpec) {
       addS(wingPivot, new THREE.BoxGeometry(0.38 * S, 0.11 * S, 0.012 * S), mats.solarMat, Math.cos(ang) * 0.30 * S, 0, Math.sin(ang) * 0.30 * S).rotation.y = -ang;
     }
     root.add(wingPivot);
+    addS(root, new THREE.SphereGeometry(0.075 * S, 12, 10), beaconMat, 0, 0.56 * S, 0);
+    beaconSprite.position.y = 0.56 * S;
+    root.add(beaconSprite);
   }
-
-  const beaconMat = new THREE.MeshBasicMaterial({ color: satSpec.repaired ? new THREE.Color(0.3, 2.8, 1.8) : new THREE.Color(2.8, 0.3, 0.25), toneMapped: false });
-  addS(root, new THREE.SphereGeometry(0.075 * S, 12, 10), beaconMat, 0, 0.56 * S, 0);
-  const beaconSprite = createRadialGlowSprite(satSpec.repaired ? 0x3effc8 : 0xff3b3b, 8.5, 8.5, 0.78);
-  beaconSprite.position.y = 0.56 * S;
-  root.add(beaconSprite);
   if (!satSpec.repaired) root.rotation.set(-0.2, 0, 0.34);
 
   return {
     root, data: satSpec,
     setRepaired(flag) {
       satSpec.repaired = flag;
-      if (flag) { beaconMat.color.setRGB(0.3, 2.8, 1.8); beaconSprite.material.color.setHex(0x3effc8); root.rotation.set(0, root.rotation.y, 0); }
-      else { beaconMat.color.setRGB(2.8, 0.3, 0.25); beaconSprite.material.color.setHex(0xff3b3b); }
+      if (flag) {
+        beaconMat.color.setRGB(0.3, 2.6, 1.7);
+        beaconSprite.material.color.setHex(0x3effc8);
+        for (const cm of glbCoreMats) { cm.emissive.setHex(0x2ef5b8); cm.color.setHex(0x5effd2); }
+        root.rotation.set(0, root.rotation.y, 0);
+      } else {
+        beaconMat.color.setRGB(2.6, 0.3, 0.25);
+        beaconSprite.material.color.setHex(0xff3b3b);
+        for (const cm of glbCoreMats) { cm.emissive.setHex(0xff3b3b); cm.color.setHex(0xff6258); }
+      }
     },
     update(dt, elapsed) {
       if (satSpec.repaired) { wingPivot.rotation.y += dt * 0.45; root.rotation.y += dt * 0.18; beaconSprite.material.opacity = 0.75; }
-      else { wingPivot.rotation.y += dt * 0.06; beaconSprite.material.opacity = 0.2 + 0.7 * (0.5 + 0.5 * Math.sin(elapsed * 7.2)); }
+      else { wingPivot.rotation.y += dt * 0.06; beaconSprite.material.opacity = 0.22 + 0.68 * (0.5 + 0.5 * Math.sin(elapsed * 7.2)); }
     },
   };
 }

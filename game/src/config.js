@@ -33,7 +33,7 @@ export const DRONE_TYPES = {
 
 export const PLAYABLE_SHIPS = {
   swiftwing: {
-    id: 'swiftwing', name: 'ESV SWIFTWING', role: 'INTERCEPTOR SCOUT', keyHint: '1', costCR: 0, priceCR: 0, length: 6.6, hullCode: 'ESV-01',
+    id: 'swiftwing', name: 'ESV SWIFTWING', role: 'INTERCEPTOR SCOUT', keyHint: '1', costCR: 0, priceCR: 0, length: 18.5, hullCode: 'ESV-01',
     proportions: { w: 0.37, h: 0.16, l: 1.0 },
     maxSpeed: 162, thrust: 118, turnRate: 2.35, maxFuel: 115, fuelBurnRate: 1.2,
     maxShield: 115, maxHull: 105, cargoCapTons: 48, cargoCapacity: 48, bandwidthMbit: 70, droneBandwidth: 70, maxDroneSlots: 5, maxDrones: 5,
@@ -43,7 +43,7 @@ export const PLAYABLE_SHIPS = {
     perkText: '开局高速侦察截击舰：双联速射电离脉冲炮 + 70 Mbit 无人机大带宽（上限 5 架）。',
   },
   excavator: {
-    id: 'excavator', name: 'ESV EXCAVATOR', role: 'MINING BARGE', keyHint: '2', costCR: 0, priceCR: 0, length: 7.8, hullCode: 'ESV-04',
+    id: 'excavator', name: 'ESV EXCAVATOR', role: 'MINING BARGE', keyHint: '2', costCR: 0, priceCR: 0, length: 26.0, hullCode: 'ESV-04',
     proportions: { w: 0.40, h: 0.28, l: 1.0 },
     maxSpeed: 122, thrust: 92, turnRate: 1.68, maxFuel: 160, fuelBurnRate: 1.35,
     maxShield: 155, maxHull: 160, cargoCapTons: 180, cargoCapacity: 180, bandwidthMbit: 50, droneBandwidth: 50, maxDroneSlots: 3, maxDrones: 3,
@@ -53,7 +53,7 @@ export const PLAYABLE_SHIPS = {
     perkText: '免费重工采矿舰（0 CR）：专属左键无过热蓝色粒子采矿束 + 180t 巨型矿石货舱 + 50 Mbit 带宽。',
   },
   astraea: {
-    id: 'astraea', name: 'ESV ASTRAEA', role: 'RING-SURVEYOR', keyHint: '3', costCR: 450, priceCR: 450, length: 7.4, hullCode: 'ESV-02',
+    id: 'astraea', name: 'ESV ASTRAEA', role: 'RING-SURVEYOR', keyHint: '3', costCR: 450, priceCR: 450, length: 24.0, hullCode: 'ESV-02',
     proportions: { w: 0.37, h: 0.34, l: 1.0 },
     maxSpeed: 138, thrust: 98, turnRate: 1.92, maxFuel: 140, fuelBurnRate: 1.45,
     maxShield: 150, maxHull: 130, cargoCapTons: 80, cargoCapacity: 80, bandwidthMbit: 50, droneBandwidth: 50, maxDroneSlots: 3, maxDrones: 3,
@@ -63,7 +63,7 @@ export const PLAYABLE_SHIPS = {
     perkText: '悬挑桁架环科考护卫舰（450 CR）：聚焦高能相位激光 + 65% 脉冲扫描半径与 +35% 科研收益。',
   },
   heliopause: {
-    id: 'heliopause', name: 'ESV HELIOPAUSE', role: 'DRONE CARRIER', keyHint: '4', costCR: 1100, priceCR: 1100, length: 8.4, hullCode: 'ESV-03',
+    id: 'heliopause', name: 'ESV HELIOPAUSE', role: 'DRONE CARRIER', keyHint: '4', costCR: 1100, priceCR: 1100, length: 34.0, hullCode: 'ESV-03',
     proportions: { w: 0.36, h: 0.30, l: 1.0 },
     maxSpeed: 118, thrust: 88, turnRate: 1.55, maxFuel: 190, fuelBurnRate: 1.65,
     maxShield: 240, maxHull: 210, cargoCapTons: 125, cargoCapacity: 125, bandwidthMbit: 70, droneBandwidth: 70, maxDroneSlots: 5, maxDrones: 5,

@@ -364,6 +364,10 @@ export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
   });
 
   const mineableRocks = [];
+  const veinHexByOre = { cryo_ore: 0x48e5ff, amethyst_ore: 0xb86bff, amber_ore: 0xffb23f };
+  const targetVeinHex = veinHexByOre[beltSpec.oreId] || beltSpec.color || 0x48e5ff;
+  const targetVeinCol = new THREE.Color(targetVeinHex);
+
   for (let rIdx = 0; rIdx < beltSpec.rocks.length; rIdx++) {
     const rSpec = beltSpec.rocks[rIdx];
     const rGroup = new THREE.Group();
@@ -372,14 +376,29 @@ export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
     const visualBody = new THREE.Group();
     const glbClone = MODEL_REGISTRY.asteroid_ore?.source === 'glb' ? getRegisteredGlbClone('asteroid_ore') : null;
     let mainBoulderMesh = null;
+    const veinMaterials = [];
+
     if (glbClone) {
-      glbClone.scale.multiplyScalar(rSpec.radius / 9.0);
+      // Scale 26m normalized asteroid_ore.glb by individual rock radius & slight organic variance
+      const randFactor = rng.range(0.88, 1.16);
+      glbClone.scale.multiplyScalar(((rSpec.radius * 2.0) / 26.0) * randFactor);
+      glbClone.rotation.set(rng.range(0, 6.28), rng.range(0, 6.28), rng.range(0, 6.28));
+      glbClone.traverse((c) => {
+        if (!c.isMesh) return;
+        if (!mainBoulderMesh) mainBoulderMesh = c;
+        if (c.material && /ore_vein/i.test(c.material.name || '')) {
+          const clonedVein = c.material.clone();
+          clonedVein.color.copy(targetVeinCol).lerp(new THREE.Color(0xffffff), 0.18);
+          clonedVein.emissive.copy(targetVeinCol);
+          clonedVein.emissiveIntensity = 1.95;
+          c.material = clonedVein;
+          veinMaterials.push(clonedVein);
+        }
+      });
       visualBody.add(glbClone);
-      glbClone.traverse((c) => { if (c.isMesh && !mainBoulderMesh) mainBoulderMesh = c; });
     } else {
       mainBoulderMesh = new THREE.Mesh(buildCraggyAsteroidGeo(rSpec.radius, seedVal + (rIdx + 1) * 997), rockMat);
       visualBody.add(mainBoulderMesh);
-      // Embedded high-purity crystalline ore seams protruding from rock crevices
       for (let k = 0; k < 8; k++) {
         const theta = (k / 8) * Math.PI * 2 + rng.range(-0.25, 0.25);
         const phi = rng.range(-0.65, 0.75);
@@ -391,22 +410,22 @@ export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
         visualBody.add(crystal);
       }
     }
-    const coreGlow = createRadialGlowSprite(beltSpec.color, rSpec.radius * 1.45, rSpec.radius * 1.45, 0.28);
+    const coreGlow = createRadialGlowSprite(targetVeinHex, rSpec.radius * 1.25, rSpec.radius * 1.25, 0.20);
     visualBody.add(coreGlow);
     rGroup.add(visualBody);
 
-    // Incandescent orange-white molten crater spot when struck by Excavator mining laser
+    // Subtle warm-cyan molten spot when cut by Excavator dual mining beams (never overblown white!)
     const moltenSpot = new THREE.Group();
     const craterDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(2.3, 18),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 1.55, 0.32), transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+      new THREE.CircleGeometry(1.65, 18),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 0.92, 0.35), transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
     );
     const craterCore = new THREE.Mesh(
-      new THREE.CircleGeometry(1.05, 14),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 3.6, 2.2), transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+      new THREE.CircleGeometry(0.78, 14),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.85, 1.85, 2.45), transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
     );
     craterCore.position.z = 0.03;
-    const heatHalo = createRadialGlowSprite(0xff8c2b, 7.2, 7.2, 0.78);
+    const heatHalo = createRadialGlowSprite(targetVeinHex, 5.2, 5.2, 0.55);
     heatHalo.material.toneMapped = false;
     moltenSpot.add(craterDisc, craterCore, heatHalo);
     moltenSpot.visible = false;
@@ -414,7 +433,7 @@ export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
 
     root.add(rGroup);
 
-    const spinVec = [rng.range(-0.06, 0.06), rng.range(-0.09, 0.09), rng.range(-0.04, 0.04)];
+    const spinVec = [rng.range(-0.05, 0.05), rng.range(-0.08, 0.08), rng.range(-0.04, 0.04)];
     let moltenHeat = 0;
 
     const rockObj = {
@@ -425,7 +444,7 @@ export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
       oreName: rSpec.oreName,
       shortName: rSpec.shortName,
       unitPrice: rSpec.unitPrice,
-      color: beltSpec.color,
+      color: targetVeinHex,
       root: rGroup,
       visualBody,
       colliderMesh: mainBoulderMesh || visualBody,
@@ -451,15 +470,19 @@ export function buildAsteroidBeltCluster(beltSpec, globalSeed = 20261206) {
         visualBody.rotation.y += spinVec[1] * dt;
         visualBody.rotation.z += spinVec[2] * dt;
         const frac = Math.max(0, this.remainingTons / Math.max(1, this.maxTons));
-        visualBody.scale.setScalar(0.68 + 0.32 * frac);
+        visualBody.scale.setScalar(0.62 + 0.38 * frac);
+        for (const vm of veinMaterials) {
+          vm.emissiveIntensity = 0.16 + 1.85 * frac;
+        }
+        coreGlow.material.opacity = 0.04 + 0.18 * frac;
         if (moltenHeat > 0) {
           moltenHeat = Math.max(0, moltenHeat - dt * 1.85);
           moltenSpot.visible = moltenHeat > 0.02;
-          const flick = 0.88 + 0.16 * Math.sin(elapsed * 46.0);
-          moltenSpot.scale.setScalar((0.65 + 0.55 * moltenHeat) * flick);
-          craterDisc.material.opacity = 0.88 * moltenHeat;
-          craterCore.material.opacity = 0.95 * moltenHeat;
-          heatHalo.material.opacity = 0.72 * moltenHeat;
+          const flick = 0.90 + 0.12 * Math.sin(elapsed * 42.0);
+          moltenSpot.scale.setScalar((0.65 + 0.45 * moltenHeat) * flick);
+          craterDisc.material.opacity = 0.58 * moltenHeat;
+          craterCore.material.opacity = 0.68 * moltenHeat;
+          heatHalo.material.opacity = 0.52 * moltenHeat;
         }
       },
     };

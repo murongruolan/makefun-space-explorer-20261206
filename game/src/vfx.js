@@ -116,10 +116,11 @@ export function createThrusterPlumeRig(shipAssembly, worldScene) {
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
   pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
   const pMat = new THREE.PointsMaterial({
-    size: Math.max(0.55, L * 0.055),
+    size: Math.max(0.65, L * 0.048),
     map: getSoftParticleTexture(),
     vertexColors: true,
     transparent: true,
+    alphaTest: 0.01,
     opacity: 0.85,
     blending: THREE.AdditiveBlending,
     depthWrite: false,

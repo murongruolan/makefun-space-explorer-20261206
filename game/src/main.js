@@ -98,6 +98,7 @@ function mountPlayableVessel(shipId, allowFree = true) {
   rcsRig = createRcsAttitudePuffSystem(shipAssembly);
   shieldRig = createHoneycombShieldRig(shipAssembly);
   droneBay.configureForShip(campaign.shipSpec, campaign.upgrades, campaign, flight.position);
+  if (hangarScene.isActive) hangarScene.syncShipModel(campaign.shipSpec);
 }
 
 function loadStarSector(sectorIndex, customSpawn = null) {
@@ -857,15 +858,13 @@ if (isShotMode) {
   syncFlightCursor();
   modelsReady.then(() => {
     const keepPos = flight.position.clone(), keepVel = flight.velocity.clone(), keepYaw = flight.yaw, keepPitch = flight.pitch;
-    const regKey = campaign.shipId === 'excavator' ? 'ship_miner' : `ship_${campaign.shipId}`;
-    if (MODEL_REGISTRY[regKey]?.source === 'glb') mountPlayableVessel(campaign.shipId, true);
-    if (MODEL_REGISTRY.stargate?.source === 'glb' || MODEL_REGISTRY.station_ark?.source === 'glb') {
-      loadStarSector(campaign.currentSector);
-      flight.position.copy(keepPos);
-      flight.velocity.copy(keepVel);
-      flight.yaw = keepYaw;
-      flight.pitch = keepPitch;
-    }
+    mountPlayableVessel(campaign.shipId, true);
+    hangarScene.refreshModelsLoaded(campaign.shipSpec);
+    loadStarSector(campaign.currentSector);
+    flight.position.copy(keepPos);
+    flight.velocity.copy(keepVel);
+    flight.yaw = keepYaw;
+    flight.pitch = keepPitch;
   });
   const animate = (now) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));

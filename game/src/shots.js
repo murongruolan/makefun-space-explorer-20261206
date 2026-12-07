@@ -1,5 +1,6 @@
-// Deterministic ?shot= showcase staging helper for real 1280x800 WebGL browser screenshots.
+// Deterministic ?shot= showcase staging helper for real 1280x800 WebGL browser screenshots (v3.1 full 14 .glb suite).
 import * as THREE from 'three';
+import { makeDroneUnit } from './discoveries.js';
 
 export function parseShotQueryParams() {
   const params = new URLSearchParams(window.location.search), shot = params.get('shot') || '';
@@ -10,12 +11,16 @@ export function applyDeterministicShotStaging(shotName, api) {
   if (!shotName || !api) return false;
   const { campaign, flight, input, droneBay, scanner, starChart, callouts, recordDiscovery, stepSim } = api;
 
+  // --- Official Competition Shot 1: Cover (Stargate + Ringed Ice Giant Cassini Eclipse + ESV ASTRAEA + .glb Drones) ---
   if (shotName === 'cover' || shotName === 'start' || shotName === 'briefing') {
     campaign.unlockedGates.add('gate_alpha_to_1');
     ['sat_cryo_01', 'sat_cryo_02'].forEach((s) => campaign.repairedRelayIds.add(s));
     campaign.discoveredSiteIds.add('site_wreck_vanguard');
     campaign.ownedShips.add('astraea');
-    api.selectShip('astraea'); api.loadSector(0); api.setCockpit?.(false); api.setBriefing?.(false);
+    api.selectShip('astraea');
+    api.loadSector(0);
+    api.setCockpit?.(false);
+    api.setBriefing?.(false);
     const rt = api.getSectorRuntime();
     rt.stargates[0]?.ignite();
     if (rt.stargates[0]) rt.stargates[0].root.position.set(18, 66, -520);
@@ -24,6 +29,8 @@ export function applyDeterministicShotStaging(shotName, api) {
     if (rt.resourceNodes[1]) rt.resourceNodes[1].root.position.set(-162, 18, -225);
     if (rt.resourceNodes[0]) rt.resourceNodes[0].root.position.set(192, 22, -375);
     if (rt.resourceNodes[2]) { rt.resourceNodes[2].data.remaining = 0; rt.resourceNodes[2].root.visible = false; }
+    if (rt.asteroidBelts[1]) rt.asteroidBelts[1].root.visible = false;
+
     campaign.elapsedSeconds = 365.65;
     recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
     recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Fluid vortex open to Sector II (2.0x Data)', 130, true);
@@ -32,111 +39,178 @@ export function applyDeterministicShotStaging(shotName, api) {
     campaign.surveyDataTB = 1675; campaign.creditsCR = 680; campaign.fuel = 118;
     if (rt.resourceNodes[1]) scanner.scannedIds?.add(rt.resourceNodes[1].data.id);
     if (rt.resourceNodes[0]) scanner.scannedIds?.add(rt.resourceNodes[0].data.id);
-    flight.position.set(-84, -22, 54); flight.yaw = -0.06; flight.pitch = 0.04; flight.velocity.set(16, 0, -68);
-    flight.inertialDrift = true; flight.compassEnabled = true;
-    flight.orbitActive = true; flight.orbitYaw = -0.01; flight.orbitPitch = 0.14; flight.camBias = [7.6, 1.85, 0.86];
+
+    flight.position.set(-88, -24, 62);
+    flight.yaw = -0.06;
+    flight.pitch = 0.04;
+    flight.velocity.set(16, 0, -68);
+    flight.inertialDrift = true;
+    flight.compassEnabled = true;
+    flight.orbitActive = true;
+    flight.orbitYaw = -0.01;
+    flight.orbitPitch = 0.14;
+    flight.camBias = [18.5, 4.4, 0.96];
     input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position, campaign);
     stepSim(0.5);
     for (let i = 0; i < 18; i++) stepSim(1 / 30);
     input.keys.delete('KeyW');
     input.keys.add('KeyA');
-    for (let i = 0; i < 7; i++) stepSim(1 / 30);
+    for (let i = 0; i < 6; i++) stepSim(1 / 30);
     if (shotName === 'briefing') api.setBriefing?.(true);
     return true;
   }
 
-  if (shotName === 'hangar' || shotName === 'fitting') {
+  // --- v3.1 Preview 1: Wide Hangar Interior (station_hangar.glb crisp 85m corridors/cranes + true ESV ASTRAEA hovering) ---
+  if (shotName === 'v31_hangar_astraea' || shotName === 'hangar') {
     campaign.ownedShips.add('astraea');
     campaign.creditsCR = 820;
     campaign.surveyDataTB = 1480;
     campaign.cargoHold.cryo_ore = 24;
     api.selectShip('astraea');
     api.loadSector(0);
-    api.enterHangar?.(shotName === 'fitting' ? 'fitting' : 'hangar');
-    if (shotName === 'hangar') {
-      // Zoom close so hovering ship is razor-sharp while 100m hangar cavern walls exhibit creamy DOF bokeh!
-      for (let i = 0; i < 4; i++) api.hangarScene?.onWheelZoom(-1);
-    }
-    for (let i = 0; i < 20; i++) stepSim(1 / 30);
+    api.enterHangar?.('hangar');
+    // Pull back to wide zoom so 85m multi-tier industrial walls, yellow cranes & amber windows are tack-sharp!
+    for (let i = 0; i < 3; i++) api.hangarScene?.onWheelZoom(1);
+    for (let i = 0; i < 24; i++) stepSim(1 / 30);
     return true;
   }
 
-  if (shotName === 'mining') {
-    campaign.creditsCR = 540;
+  // --- v3.1 Preview 2: Circular 3D Fitting Window (true ESV EXCAVATOR ship_miner.glb + zero cyan glare + 50/50 Mb slots) ---
+  if (shotName === 'v31_fitting_excavator' || shotName === 'fitting') {
+    campaign.ownedShips.add('excavator');
+    campaign.creditsCR = 940;
+    campaign.surveyDataTB = 1620;
+    campaign.cargoHold.cryo_ore = 64;
+    campaign.equippedDrones = [makeDroneUnit('mining'), makeDroneUnit('combat'), makeDroneUnit('repair')];
+    campaign.hangarDrones = [makeDroneUnit('mining'), makeDroneUnit('combat'), makeDroneUnit('repair')];
+    api.selectShip('excavator');
+    api.loadSector(0);
+    api.enterHangar?.('fitting');
+    for (let i = 0; i < 24; i++) stepSim(1 / 30);
+    return true;
+  }
+
+  // --- v3.1 Preview 3: ESV EXCAVATOR Dual MINING_EMITTER_L/R + 3D Ore Stream + 3 .glb Drones + Soft Localized Shield ---
+  if (shotName === 'v31_mining_3drones_shield' || shotName === 'mining') {
+    campaign.creditsCR = 620;
+    campaign.ownedShips.add('excavator');
+    campaign.equippedDrones = [makeDroneUnit('mining'), makeDroneUnit('combat'), makeDroneUnit('repair')];
     api.selectShip('excavator');
     api.loadSector(0);
     api.setCockpit?.(false);
+    campaign.shield = 132; // slightly below 155 maxShield so Repair Drone fires its green MUZZLE nanite beam!
+    campaign.hull = 152;
+
     const rt = api.getSectorRuntime();
     const belt = rt.asteroidBelts?.[0];
-    // Hide companion rocklet cloud overlap right behind camera & frame Excavator carving glowing ore rock!
     const targetRock = belt?.rocks?.[0];
+    const enemies = api.combatSystem?.getEnemies?.() || [];
+    const raider = enemies[0];
+
     if (targetRock) {
-      targetRock.root.position.set(-178, 12, 18);
+      targetRock.root.position.set(-182, 12, 12);
       const rp = targetRock.root.position;
-      flight.position.set(rp.x + 14, rp.y + 4, rp.z + 44);
+      flight.position.set(rp.x + 18, rp.y + 4, rp.z + 56);
       const dx = rp.x - flight.position.x, dy = rp.y - flight.position.y, dz = rp.z - flight.position.z;
       flight.yaw = Math.atan2(-dx, -dz);
       flight.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      if (raider) {
+        raider.root.position.set(flight.position.x + 42, flight.position.y + 12, flight.position.z - 38);
+      }
     }
-    flight.velocity.set(-3, 0, -10);
+
+    flight.velocity.set(-2, 0, -8);
     flight.orbitActive = true;
-    flight.orbitYaw = 0.48;
+    flight.orbitYaw = 0.52;
     flight.orbitPitch = 0.22;
-    flight.camBias = [2.6, 1.2, 0.88];
+    flight.camBias = [4.5, 1.8, 0.92];
+
     droneBay.toggleDeploy(true, flight.position, campaign);
+    droneBay.setLockedTargetsDirect?.({ mineRock: targetRock, combatEnemy: raider });
     input.lmbHeld = true;
     stepSim(0.5);
-    for (let i = 0; i < 32; i++) stepSim(1 / 30);
+    for (let i = 0; i < 34; i++) stepSim(1 / 30);
+    // Trigger localized soft golden honeycomb shield right on the starboard side facing the Raider!
+    if (raider) api.shieldRig?.()?.triggerHit(raider.root.position);
+    stepSim(0.12);
     return true;
   }
 
-  if (shotName === 'overdrive') {
-    campaign.unlockedGates.add('gate_alpha_to_1');
-    ['sat_cryo_01', 'sat_cryo_02'].forEach((s) => campaign.repairedRelayIds.add(s));
-    campaign.ownedShips.add('astraea');
-    api.selectShip('astraea'); api.loadSector(0); api.setCockpit?.(false);
+  // --- v3.1 Preview 4: Raider Dogfight (enemy_raider.glb MUZZLE_L/R fire + station_ark.glb in frame!) ---
+  if (shotName === 'v31_raider_combat' || shotName === 'station') {
+    campaign.creditsCR = 740;
+    api.selectShip('swiftwing');
+    api.loadSector(0);
+    api.setCockpit?.(false);
+    campaign.shield = 96;
+
     const rt = api.getSectorRuntime();
-    rt.stargates[0]?.ignite();
-    if (rt.stargates[0]) rt.stargates[0].root.position.set(48, 62, -640);
-    if (rt.satellites[0]) { rt.satellites[0].root.position.set(-215, 28, -295); scanner.scannedIds?.add(rt.satellites[0].data.id); }
-    campaign.elapsedSeconds = 428.0;
-    recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
-    recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Fluid vortex open to Sector II (2.0x Data)', 130, true);
-    recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
-    campaign.surveyDataTB = 2140; campaign.creditsCR = 920; campaign.fuel = 124;
-    flight.position.set(-96, -20, 62); flight.yaw = -0.02; flight.pitch = 0.04; flight.velocity.set(98, 4, -446);
-    flight.inertialDrift = true; flight.compassEnabled = true; flight.phaseCap = 82;
-    flight.orbitActive = true; flight.orbitYaw = 0.12; flight.orbitPitch = 0.18; flight.camBias = [5.8, 1.55, 0.92];
+    const enemies = api.combatSystem?.getEnemies?.() || [];
+    const raider = enemies[0];
+
+    // Frame Meridian Ark (at [-335, 16, 205]) in mid-background, Swiftwing in lower-left, enemy_raider.glb dogfighting ahead-right!
+    flight.position.set(-235, 20, 445);
+    flight.yaw = 0.34;
+    flight.pitch = 0.02;
+    flight.velocity.set(-18, 1.5, -58);
+    flight.inertialDrift = true;
+    flight.compassEnabled = true;
+    flight.orbitActive = true;
+    flight.orbitYaw = -0.10;
+    flight.orbitPitch = 0.14;
+    flight.camBias = [-6.5, 2.2, 0.92];
+
+    if (raider) {
+      raider.anchor.set(-224, 24, 396);
+      raider.root.position.set(-224, 24, 396);
+      raider.fireCd = 0.06;
+    }
+
+    input.keys.add('KeyW');
+    input.lmbHeld = true;
     droneBay.toggleDeploy(true, flight.position, campaign);
+    droneBay.setLockedTargetsDirect?.({ combatEnemy: raider });
     stepSim(0.5);
-    api.engageOverdrive?.();
-    flight.overdriveVisual = 1.0;
-    flight.yaw = -0.32;
-    for (let i = 0; i < 14; i++) stepSim(1 / 30);
+    for (let i = 0; i < 6; i++) stepSim(1 / 30);
+    if (raider) {
+      raider.root.position.set(-222, 25, 392);
+      raider.root.lookAt(-222 - (flight.position.x + 222), 25 - (flight.position.y - 25), 392 - (flight.position.z - 392));
+      api.shieldRig?.()?.triggerHit(raider.root.position);
+    }
+    stepSim(0.05);
     return true;
   }
 
+  // --- Official Competition Shot 2: Cockpit (cockpit_interior.glb 1:1 3D Bridge + Stargate + relay_satellite.glb) ---
   if (shotName === 'cockpit') {
     campaign.unlockedGates.add('gate_alpha_to_1');
     campaign.repairedRelayIds.add('sat_cryo_01');
     campaign.ownedShips.add('astraea');
-    api.selectShip('astraea'); api.loadSector(0); api.setCockpit?.(true);
+    api.selectShip('astraea');
+    api.loadSector(0);
+    api.setCockpit?.(true);
     const rt = api.getSectorRuntime();
     rt.stargates[0]?.ignite();
     if (rt.stargates[0]) rt.stargates[0].root.position.set(-48, 42, -510);
     if (rt.megastructures[0]) rt.megastructures[0].root.visible = false;
-    if (rt.satellites[0]) rt.satellites[0].root.position.set(18, 52, -235);
+    if (rt.satellites[0]) rt.satellites[0].root.position.set(22, 48, -215);
     if (rt.resourceNodes[0]) { rt.resourceNodes[0].data.remaining = 0; rt.resourceNodes[0].root.visible = false; }
     if (rt.resourceNodes[2]) { rt.resourceNodes[2].data.remaining = 0; rt.resourceNodes[2].root.visible = false; }
     if (rt.asteroidBelts[1]) rt.asteroidBelts[1].root.visible = false;
+
     campaign.elapsedSeconds = 412.4;
     recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
     recordDiscovery(campaign, 'sat_cryo_01', 'Relay Sat-01 Borealis', 'Synced Sector I star-chart & Gate Alpha key', 120, true);
     recordDiscovery(campaign, 'site_gate_alpha', 'Astral Stargate Alpha', 'Conduit phase-locked to Sector II', 130, true);
     campaign.surveyDataTB = 1890; campaign.creditsCR = 760; campaign.fuel = 119;
-    flight.position.set(-18, 4, 24); flight.yaw = -0.12; flight.pitch = 0.05; flight.velocity.set(18, -3.5, -66);
-    flight.inertialDrift = true; flight.phaseCap = 92; flight.phaseRechargeFast = true;
+    flight.position.set(-18, 4, 24);
+    flight.yaw = -0.12;
+    flight.pitch = 0.05;
+    flight.velocity.set(18, -3.5, -66);
+    flight.inertialDrift = true;
+    flight.phaseCap = 92;
+    flight.phaseRechargeFast = true;
     input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position, campaign);
     scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
@@ -146,6 +220,7 @@ export function applyDeterministicShotStaging(shotName, api) {
     return true;
   }
 
+  // --- Official Competition Shot 3: 3D Star-Chart (Zero-Overlap Holographic 3D Ecliptic Projection) ---
   if (shotName === 'chart' || shotName === 'play') {
     ['ramscoop', 'slingshot_nav'].forEach((u) => campaign.upgrades.add(u));
     ['gate_alpha_to_1', 'gate_beta_to_2'].forEach((g) => campaign.unlockedGates.add(g));
@@ -153,21 +228,28 @@ export function applyDeterministicShotStaging(shotName, api) {
     ['site_kaelen_iv', 'site_vesper_moon', 'sat_cryo_01', 'site_gate_alpha', 'site_nyx_prime', 'site_dyson_relay_ring', 'sat_neb_1'].forEach((id) => campaign.discoveredSiteIds.add(id));
     campaign.ownedShips.add('astraea');
     campaign.surveyDataTB = 1920; campaign.creditsCR = 980; campaign.elapsedSeconds = 540;
-    api.selectShip('astraea'); api.loadSector(1); api.setCockpit?.(false);
-    flight.position.set(-148, 28, 36); flight.yaw = -0.04; campaign.fuel = 108;
+    api.selectShip('astraea');
+    api.loadSector(1);
+    api.setCockpit?.(false);
+    flight.position.set(-165, 28, 42);
+    flight.yaw = -0.04;
+    campaign.fuel = 108;
     campaign.waypointTarget = { sectorIndex: 1, name: 'Astral Stargate Beta → Amber Singularity', position: [-58, 18, -565] };
-    starChart.setViewAngles?.(-0.46, 0.58, 1.06);
+    starChart.setViewAngles?.(-0.48, 0.60, 1.06);
     starChart.toggle(true, 1);
     for (let i = 0; i < 8; i++) stepSim(1 / 30);
     return true;
   }
 
+  // --- Official Competition Shot 4: Sector III Singularity & Vault (ESV HELIOPAUSE + .glb Drones + Soft Localized Shield) ---
   if (shotName === 'singularity' || shotName === 'end') {
     ['ramscoop', 'drone_overclock', 'corona_carapace'].forEach((u) => campaign.upgrades.add(u));
     campaign.ownedShips.add('heliopause');
-    api.selectShip('heliopause'); api.loadSector(2); api.setCockpit?.(false);
+    api.selectShip('heliopause');
+    api.loadSector(2);
+    api.setCockpit?.(false);
     const rt = api.getSectorRuntime();
-    if (rt.megastructures[0]) rt.megastructures[0].root.position.set(-138, 36, -485);
+    if (rt.megastructures[0]) rt.megastructures[0].root.position.set(-152, 36, -485);
     campaign.elapsedSeconds = 890;
     ['site_kaelen_iv', 'site_vesper_moon', 'sat_cryo_01', 'site_gate_alpha', 'site_nyx_prime', 'site_dyson_relay_ring', 'sat_neb_1', 'site_gate_beta', 'sat_sing_01'].forEach((id) => campaign.discoveredSiteIds.add(id));
     recordDiscovery(campaign, 'site_pyre_ix', 'Pyre-IX Magma World', 'Mapped volcanic crust fissures', 340, false);
@@ -175,23 +257,31 @@ export function applyDeterministicShotStaging(shotName, api) {
     recordDiscovery(campaign, 'site_prime_vault', 'Prime Precursor Vault', 'Unlocked Omega Astrolabe Archive!', 650, true);
     rt.planets.forEach((p) => { p.data.discovered = true; });
     rt.megastructures.forEach((m) => { m.data.discovered = true; });
-    campaign.surveyDataTB = 3640; campaign.creditsCR = 1850; campaign.fuel = 156; campaign.hull = 210; campaign.shield = 168;
-    flight.position.set(22, -12, -32); flight.yaw = -0.11; flight.pitch = 0.03; flight.velocity.set(12, 0, -56);
-    flight.inertialDrift = true; flight.compassEnabled = true;
-    flight.orbitActive = true; flight.orbitYaw = -0.05; flight.orbitPitch = 0.13; flight.camBias = [-4.2, 1.55, 0.84];
-    // Trigger yellow hexagonal honeycomb shield flare from thermal corona / sentinel skirmish!
-    flight.lastShieldHitSeq = 1;
-    flight.lastHitWorldPos.set(60, 12, -120);
+    campaign.surveyDataTB = 3640; campaign.creditsCR = 1850; campaign.fuel = 156; campaign.hull = 204; campaign.shield = 188;
+
+    flight.position.set(34, -14, -12);
+    flight.yaw = -0.11;
+    flight.pitch = 0.03;
+    flight.velocity.set(14, 0, -64);
+    flight.inertialDrift = true;
+    flight.compassEnabled = true;
+    flight.orbitActive = true;
+    flight.orbitYaw = -0.05;
+    flight.orbitPitch = 0.13;
+    flight.camBias = [-13.5, 4.6, 0.94];
+
     input.keys.add('KeyW');
     droneBay.toggleDeploy(true, flight.position, campaign);
     scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
     stepSim(0.5);
     for (let i = 0; i < 14; i++) stepSim(1 / 30);
-    api.shieldRig?.()?.triggerHit(new THREE.Vector3(60, 12, -120));
-    stepSim(0.18);
-    callouts?.spawn(new THREE.Vector3(-120, 62, -460), '+650 TB · OMEGA ASTROLABE ARCHIVE UNLOCKED', 'gold');
+    // Localized starboard hit from Singularity Sentinel so only the starboard side shows pale-gold honeycomb cells!
+    api.shieldRig?.()?.triggerHit(new THREE.Vector3(115, 16, -85));
+    stepSim(0.14);
+    callouts?.spawn(new THREE.Vector3(-18, 86, -460), '+650 TB · OMEGA ASTROLABE ARCHIVE UNLOCKED', 'gold');
     stepSim(1 / 60);
     return true;
   }
+
   return false;
 }
