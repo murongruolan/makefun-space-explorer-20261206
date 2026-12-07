@@ -3,6 +3,27 @@ import * as THREE from 'three';
 
 export const sharedShipRimUniform = { value: new THREE.Color(0x4698c4) };
 
+export function getRadialGlowTexture() {
+  if (!getRadialGlowTexture.tex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 1, 64, 64, 64);
+    [[0, 'rgba(255,255,255,1)'], [0.22, 'rgba(205,248,255,0.78)'], [0.54, 'rgba(84,206,255,0.22)'], [1, 'rgba(0,0,0,0)']].forEach(([p, s]) => grad.addColorStop(p, s));
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    getRadialGlowTexture.tex = t;
+  }
+  return getRadialGlowTexture.tex;
+}
+
+export function createRadialGlowSprite(colorHex = 0x5ef8ff, scaleX = 14, scaleY = scaleX, opacity = 0.72) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: getRadialGlowTexture(), color: colorHex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  s.scale.set(scaleX, scaleY, 1);
+  return s;
+}
+
 export function injectNebulaFresnelRim(mat, tag) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = sharedShipRimUniform;

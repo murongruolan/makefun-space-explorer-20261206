@@ -3,35 +3,15 @@ import * as THREE from 'three';
 import { PLAYABLE_SHIPS } from './config.js';
 import { createSeededRng, fbmNoise2D } from './rng.js';
 import { MODEL_REGISTRY, attachStandardVesselSockets, extractVesselSocketsFromHierarchy, getRegisteredGlbClone } from './modelRegistry.js';
-import { injectNebulaFresnelRim, sharedShipRimUniform } from './render/glbLoader.js';
+import { injectNebulaFresnelRim, sharedShipRimUniform, getRadialGlowTexture, createRadialGlowSprite } from './render/glbLoader.js';
 
-const pbrCache = new Map();
-let glowSpriteTex = null;
-export { sharedShipRimUniform, injectNebulaFresnelRim };
+export { sharedShipRimUniform, injectNebulaFresnelRim, getRadialGlowTexture, createRadialGlowSprite };
 
 export function setShipNebulaRimColor(hexOrColor) {
   sharedShipRimUniform.value.set(hexOrColor);
 }
 
-export function getRadialGlowTexture() {
-  if (!glowSpriteTex) {
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 1, 64, 64, 64);
-    [[0, 'rgba(255,255,255,1)'], [0.22, 'rgba(205,248,255,0.78)'], [0.54, 'rgba(84,206,255,0.22)'], [1, 'rgba(0,0,0,0)']].forEach(([p, s]) => grad.addColorStop(p, s));
-    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-    glowSpriteTex = new THREE.CanvasTexture(c); glowSpriteTex.colorSpace = THREE.SRGBColorSpace;
-  }
-  return glowSpriteTex;
-}
-
-export function createRadialGlowSprite(colorHex = 0x5ef8ff, scaleX = 14, scaleY = scaleX, opacity = 0.72) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: getRadialGlowTexture(), color: colorHex, transparent: true, opacity,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  s.scale.set(scaleX, scaleY, 1);
-  return s;
-}
+const pbrCache = new Map();
 
 export function bakeHardSurfacePbrSuite(shipKey, palette, hullCode = 'ESV-02') {
   if (pbrCache.has(shipKey)) return pbrCache.get(shipKey);

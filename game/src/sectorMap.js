@@ -20,6 +20,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
   let dragging = false;
   let dragMoved = 0;
   let lastMx = 0, lastMy = 0;
+  let hoverMx = -999, hoverMy = -999;
 
   function getNebulaChartBackdrop(w, h, sectorIndex) {
     const palIdx = ((sectorIndex % 3) + 3) % 3;
@@ -74,7 +75,11 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
   });
 
   canvasEl?.addEventListener('pointermove', (ev) => {
-    if (!open || !dragging) return;
+    if (!open) return;
+    const rect = canvasEl.getBoundingClientRect();
+    hoverMx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * canvasEl.width;
+    hoverMy = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * canvasEl.height;
+    if (!dragging) return;
     const dx = ev.clientX - lastMx;
     const dy = ev.clientY - lastMy;
     lastMx = ev.clientX;
@@ -167,31 +172,31 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       // 3D Holographic Viewport Frame
       const mapX = 20, mapY = 86, mapW = 816, mapH = 510;
       const cx3d = mapX + mapW * 0.49;
-      const cy3d = mapY + mapH * 0.60;
-      ctx.fillStyle = 'rgba(4, 12, 22, 0.40)';
-      ctx.strokeStyle = 'rgba(111, 224, 246, 0.48)';
+      const cy3d = mapY + mapH * 0.63;
+      ctx.fillStyle = 'rgba(4, 12, 22, 0.36)';
+      ctx.strokeStyle = 'rgba(111, 224, 246, 0.52)';
       ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.roundRect(mapX, mapY, mapW, mapH, 3); ctx.fill(); ctx.stroke();
 
-      // Luminous Cyan-Blue Radial Holo-Core Glow (ensures 3D star-disc pops crisply even in 253x158 thumbnail!)
-      const coreGlow = ctx.createRadialGradient(cx3d, cy3d - 16, 12, cx3d, cy3d - 16, 405);
-      coreGlow.addColorStop(0.0, 'rgba(38, 142, 196, 0.42)');
-      coreGlow.addColorStop(0.48, 'rgba(20, 82, 128, 0.25)');
-      coreGlow.addColorStop(0.84, 'rgba(8, 34, 62, 0.10)');
+      // Luminous Cyan-Blue Radial Holo-Core Glow (1.38x wider so 3D star-disc fills viewport in 253x158 thumbnail!)
+      const coreGlow = ctx.createRadialGradient(cx3d, cy3d - 28, 18, cx3d, cy3d - 28, 495);
+      coreGlow.addColorStop(0.0, 'rgba(44, 158, 214, 0.48)');
+      coreGlow.addColorStop(0.54, 'rgba(24, 96, 148, 0.30)');
+      coreGlow.addColorStop(0.88, 'rgba(10, 44, 78, 0.13)');
       coreGlow.addColorStop(1.0, 'rgba(3, 10, 18, 0.0)');
       ctx.fillStyle = coreGlow;
       ctx.fillRect(mapX + 2, mapY + 2, mapW - 4, mapH - 4);
 
-      // Balanced radial compression so distant 950m ringed giants & inner 200m ore belts stay 100% inside the 3D dome!
-      const compCoord = (v) => Math.sign(v) * (Math.abs(v) <= 440 ? Math.abs(v) : 440 + (Math.abs(v) - 440) * 0.25);
+      // 1.38x Enlarged Holo-Orrery Scale so Nyx-Prime & outer 1120m orbital ring span ~620px across the 816x510 frame!
+      const compCoord = (v) => Math.sign(v) * (Math.abs(v) <= 500 ? Math.abs(v) : 500 + (Math.abs(v) - 500) * 0.27);
       const cosY = Math.cos(rotYaw), sinY = Math.sin(rotYaw);
       const cosP = Math.cos(rotPitch), sinP = Math.sin(rotPitch);
-      const baseScale = 0.295 * zoomScale;
-      const fovDist = 940;
+      const baseScale = 0.435 * zoomScale;
+      const fovDist = 980;
 
       function project3D(wx, wy, wz) {
         const x = compCoord(wx);
-        const y = wy * 2.35;
+        const y = wy * 1.55;
         const z = compCoord(wz);
         const rx = x * cosY - z * sinY;
         const rz = x * sinY + z * cosY;
@@ -216,13 +221,13 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       ctx.beginPath(); ctx.rect(mapX + 2, mapY + 2, mapW - 4, mapH - 4); ctx.clip();
 
       // 1A. Translucent 3D Holo-Orrery Hemisphere Dome (Longitude Meridians & Latitude Elevation Arcs)
-      const domeR = 980, domeH = 195;
-      ctx.lineWidth = 1.15;
+      const domeR = 1120, domeH = 185;
+      ctx.lineWidth = 1.25;
       for (const elevDeg of [24, 48, 70]) {
         const er = (elevDeg * Math.PI) / 180;
         const lr = Math.cos(er) * domeR;
         const ly = Math.sin(er) * domeH;
-        ctx.strokeStyle = elevDeg === 48 ? 'rgba(112, 228, 250, 0.24)' : 'rgba(98, 206, 236, 0.16)';
+        ctx.strokeStyle = elevDeg === 48 ? 'rgba(116, 234, 255, 0.28)' : 'rgba(102, 214, 244, 0.19)';
         ctx.beginPath();
         for (let s = 0; s <= 64; s++) {
           const a = (s / 64) * Math.PI * 2;
@@ -253,10 +258,10 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       ctx.stroke();
 
       // 1B. Crisp Concentric Ecliptic Orbital Scale Rings, Degree Ticks & Azimuth Spokes (y = 0)
-      for (const ringR of [240, 480, 740, 980]) {
-        const isMajor = ringR === 480 || ringR === 740;
-        ctx.strokeStyle = ringR === 480 ? 'rgba(116, 236, 255, 0.46)' : isMajor ? 'rgba(112, 224, 248, 0.36)' : 'rgba(118, 206, 238, 0.24)';
-        ctx.lineWidth = ringR === 480 ? 1.9 : isMajor ? 1.5 : 1.2;
+      for (const ringR of [260, 520, 820, 1120]) {
+        const isMajor = ringR === 520 || ringR === 820;
+        ctx.strokeStyle = ringR === 520 ? 'rgba(116, 236, 255, 0.48)' : isMajor ? 'rgba(112, 224, 248, 0.38)' : 'rgba(118, 206, 238, 0.26)';
+        ctx.lineWidth = ringR === 520 ? 1.9 : isMajor ? 1.55 : 1.25;
         ctx.beginPath();
         const segs = 72;
         for (let s = 0; s <= segs; s++) {
@@ -267,22 +272,22 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         }
         ctx.stroke();
       }
-      // Degree tick marks along the 740m orbital ring
-      ctx.strokeStyle = 'rgba(138, 234, 252, 0.42)';
-      ctx.lineWidth = 1.25;
+      // Degree tick marks along the 820m orbital ring
+      ctx.strokeStyle = 'rgba(138, 234, 252, 0.44)';
+      ctx.lineWidth = 1.3;
       for (let d = 0; d < 36; d++) {
         const a = (d / 36) * Math.PI * 2;
-        const rIn = d % 3 === 0 ? 712 : 726;
+        const rIn = d % 3 === 0 ? 788 : 804;
         const pIn = project3D(Math.cos(a) * rIn, 0, Math.sin(a) * rIn);
-        const pOut = project3D(Math.cos(a) * 748, 0, Math.sin(a) * 748);
+        const pOut = project3D(Math.cos(a) * 828, 0, Math.sin(a) * 828);
         ctx.beginPath(); ctx.moveTo(pIn.sx, pIn.sy); ctx.lineTo(pOut.sx, pOut.sy); ctx.stroke();
       }
-      ctx.strokeStyle = 'rgba(116, 224, 246, 0.20)';
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = 'rgba(116, 224, 246, 0.22)';
+      ctx.lineWidth = 1.15;
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
         const p0 = project3D(0, 0, 0);
-        const p1 = project3D(Math.cos(a) * 980, 0, Math.sin(a) * 980);
+        const p1 = project3D(Math.cos(a) * 1120, 0, Math.sin(a) * 1120);
         ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
       }
 
@@ -392,16 +397,20 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         });
       }
 
-      // Relay Satellites
-      for (const sat of viewLayout.satellites) {
+      // Relay Satellites (declutter secondary [OFF] auxiliary labels unless hovered, keeping 253x158 thumbnail ultra-clean!)
+      const hasAnyRepairedSat = viewLayout.satellites.some((s) => s.repaired);
+      viewLayout.satellites.forEach((sat, satIdx) => {
         pushNode(sat.position, 20, (top, base) => {
-          drawStalk(base, top, sat.repaired ? 'rgba(111, 216, 230, 0.55)' : 'rgba(255, 174, 82, 0.55)');
+          drawStalk(base, top, sat.repaired ? 'rgba(111, 216, 230, 0.60)' : 'rgba(255, 174, 82, 0.45)');
           ctx.fillStyle = sat.repaired ? '#74ecff' : '#ffbe5c';
-          ctx.beginPath(); ctx.arc(top.sx, top.sy, 5.2, 0, Math.PI * 2); ctx.fill();
-          queue3DLabel(`${sat.name} [${sat.repaired ? 'ON' : 'OFF'}]`, top.sx, top.sy - 12, '#dce8f4', 11.0, top.sx, top.sy - 6);
-          clickTargets.push({ kind: 'waypoint', name: sat.name, worldPos: sat.position, x: top.sx, y: top.sy, r: 20 });
+          ctx.beginPath(); ctx.arc(top.sx, top.sy, sat.repaired ? 5.6 : 4.5, 0, Math.PI * 2); ctx.fill();
+          const isHovered = Math.hypot(hoverMx - top.sx, hoverMy - top.sy) <= 36;
+          if (sat.repaired || (!hasAnyRepairedSat && satIdx === 0) || isHovered) {
+            queue3DLabel(`${sat.name} [${sat.repaired ? 'ON' : 'OFF'}]`, top.sx, top.sy - 12, '#dce8f4', 11.2, top.sx, top.sy - 6);
+          }
+          clickTargets.push({ kind: 'waypoint', name: sat.name, worldPos: sat.position, x: top.sx, y: top.sy, r: 22 });
         });
-      }
+      });
 
       // Meridian Ark Home Station
       if (viewLayout.station) {
@@ -551,40 +560,41 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
           const etaSec = Math.max(9, Math.round(rawDist / Math.max(85, spec.maxSpeed * (0.24 + dvGainPct * 0.003))));
           const savedDeut = ((rawDist / 165) * spec.fuelBurnRate * (fuelSavePct / 100) * 3.8).toFixed(1);
 
-          const midArcPt = arcPts[15];
+          const midArcPt = arcPts[14];
           const pillText = `SLINGSHOT ROUTE · ${distKm.toLocaleString('en-US')} km · -${fuelSavePct}% FUEL (-${savedDeut} D₂) · ETA ${etaSec}s (+${dvGainPct}% ΔV)`;
-          ctx.font = '800 11.8px "Segoe UI", sans-serif';
-          const pillW = ctx.measureText(pillText).width + 22;
-          const pillH = 24;
-          const sidePush = midArcPt.sx >= cx3d ? 54 : -54;
-          const px = Math.max(mapX + pillW * 0.5 + 10, Math.min(mapX + mapW - pillW * 0.5 - 10, midArcPt.sx + sidePush));
-          const py = Math.max(mapY + 38, Math.min(mapY + mapH - 42, midArcPt.sy + 18));
+          ctx.font = '800 12px "Segoe UI", sans-serif';
+          const pillW = ctx.measureText(pillText).width + 24;
+          const pillH = 25;
+          // Anchor Slingshot Route Decision Banner in the unobstructed upper-left sky of the 3D viewport + golden leader line!
+          const px = mapX + pillW * 0.5 + 14;
+          const py = mapY + 24;
           routePillBox = { text: pillText, x: px, y: py, w: pillW, h: pillH, anchor: midArcPt };
         }
       }
 
-      // 3. Multi-Pass Anti-Overlap Relaxation (>= 25px vertical spacing, 184px horizontal check + avoids Route Pill!)
-      const minYBound = mapY + 22;
+      // 3. Multi-Pass Anti-Overlap Relaxation (>= 26px vertical spacing, 184px horizontal check + hard Route Pill exclusion!)
+      const minYBound = routePillBox ? mapY + 56 : mapY + 22;
       const maxYBound = mapY + mapH - 34;
-      for (let pass = 0; pass < 12; pass++) {
+      for (let pass = 0; pass < 14; pass++) {
         labelQueue.sort((a, b) => a.y - b.y);
         for (let i = 0; i < labelQueue.length; i++) {
           const a = labelQueue[i];
           a.x = Math.max(mapX + a.halfW + 8, Math.min(mapX + mapW - a.halfW - 8, a.x));
+          a.y = Math.max(minYBound, Math.min(maxYBound, a.y));
+          for (let j = i + 1; j < labelQueue.length; j++) {
+            const b = labelQueue[j];
+            const xThresh = Math.max(182, a.halfW + b.halfW + 14);
+            if (Math.abs(a.x - b.x) < xThresh && Math.abs(b.y - a.y) < 26.0) {
+              const push = (26.0 - Math.abs(b.y - a.y)) * 0.56 + 0.8;
+              a.y = Math.max(minYBound, a.y - push);
+              b.y = Math.min(maxYBound, b.y + push);
+            }
+          }
           if (routePillBox) {
             const rxDist = Math.abs(a.x - routePillBox.x);
             const ryDist = Math.abs((a.y - 4) - routePillBox.y);
-            if (rxDist < a.halfW + routePillBox.w * 0.5 + 8 && ryDist < 26) {
-              a.y += a.y >= routePillBox.y ? (26 - ryDist + 2) : -(26 - ryDist + 2);
-            }
-          }
-          for (let j = i + 1; j < labelQueue.length; j++) {
-            const b = labelQueue[j];
-            const xThresh = Math.max(180, a.halfW + b.halfW + 12);
-            if (Math.abs(a.x - b.x) < xThresh && Math.abs(b.y - a.y) < 25.0) {
-              const push = (25.0 - Math.abs(b.y - a.y)) * 0.56 + 0.8;
-              a.y = Math.max(minYBound, a.y - push);
-              b.y = Math.min(maxYBound, b.y + push);
+            if (rxDist < a.halfW + routePillBox.w * 0.5 + 10 && ryDist < 28) {
+              a.y = Math.max(a.y, routePillBox.y + 30);
             }
           }
         }

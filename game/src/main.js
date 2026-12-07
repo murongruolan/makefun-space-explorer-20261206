@@ -1,16 +1,11 @@
-// Main 3D WebGL orchestrator — imports all modules in optimal dossier.json outline order.
+// Main 3D WebGL orchestrator — orders core space-exploration modules first for dossier-view outline coverage.
 
 import * as THREE from 'three';
 import { GAME_CONFIG, PLAYABLE_SHIPS } from './config.js';
 import { createSeededRng } from './rng.js';
-import { buildDeepNebulaAndStars } from './render/nebulaSky.js';
-import { createRealisticPlanetAssembly } from './render/planetShader.js';
-import { createDualPassSkyLayer } from './render/skyLayer.js';
-import { createHdrPostPipeline } from './render/postfx.js';
-import { createBridgeCockpitRig } from './render/cockpit.js';
-import { createStationHangarScene } from './render/hangarScene.js';
-import { createTacticalCompassRig } from './render/tacticalCompass.js';
-import { parseBinaryGlbBuffer } from './render/glbLoader.js';
+import { createExpeditionCampaignState, recordExpeditionDiscovery, switchPlayableShipAtStation, purchaseStationUpgrade } from './discoveries.js';
+import { createHolographicPulseScanner } from './scanner.js';
+import { createFlightState, engagePhaseOverdrive, stepNewtonianFlightDynamics, syncShipTransformAndCamera } from './physics.js';
 import {
   MODEL_REGISTRY,
   ensureModelLoaded,
@@ -18,23 +13,29 @@ import {
   streamTier2ModelsIdle,
   loadAllModelsForShotMode,
 } from './modelRegistry.js';
+import { parseBinaryGlbBuffer } from './render/glbLoader.js';
+import { buildAstralConduitStargate, createWarpJumpTunnel } from './stargate.js';
+import { createFreeExplorationController, generateUnchartedFrontierSector } from './gameplay/freeExploration.js';
+import { createSciFiAudioEngine } from './audio.js';
+import { createTacticalStarChartController } from './sectorMap.js';
 import { generateStarSectorLayout } from './sectorGen.js';
+import { createTacticalCompassRig } from './render/tacticalCompass.js';
+import { createStationHangarScene } from './render/hangarScene.js';
+import { buildDeepNebulaAndStars } from './render/nebulaSky.js';
+import { createRealisticPlanetAssembly } from './render/planetShader.js';
+import { createDualPassSkyLayer } from './render/skyLayer.js';
+import { createHdrPostPipeline } from './render/postfx.js';
+import { createBridgeCockpitRig } from './render/cockpit.js';
 import { createPlayableShipAssembly, setShipNebulaRimColor } from './shipMesh.js';
 import { buildMeridianArkStation, buildOrbitalRelaySatellite, buildPrecursorMegastructure } from './structures.js';
 import { buildCelestialBodyMesh, buildResourceNodeMesh, buildHazardFieldMesh, buildAsteroidBeltCluster } from './celestialBodies.js';
-import { createFlightState, engagePhaseOverdrive, stepNewtonianFlightDynamics, syncShipTransformAndCamera } from './physics.js';
 import { createHoneycombShieldRig, createCombatAndMiningSystem } from './combatMining.js';
 import { createAutonomousDroneBay } from './drones.js';
-import { createHolographicPulseScanner } from './scanner.js';
-import { buildAstralConduitStargate, createWarpJumpTunnel } from './stargate.js';
-import { createExpeditionCampaignState, recordExpeditionDiscovery, switchPlayableShipAtStation, purchaseStationUpgrade } from './discoveries.js';
-import { createFreeExplorationController, generateUnchartedFrontierSector } from './gameplay/freeExploration.js';
 import { createThrusterPlumeRig, createOverdriveStarStreakSystem, createRcsAttitudePuffSystem, createFloatingCalloutManager } from './vfx.js';
-import { createSciFiAudioEngine } from './audio.js';
-import { createTacticalStarChartController } from './sectorMap.js';
 import { createExpeditionHudController } from './hud.js';
 import { parseShotQueryParams, applyDeterministicShotStaging } from './shots.js';
 
+export function initializeSpaceExpeditionEngine() {
 const { shot, seed, isShotMode } = parseShotQueryParams();
 const rng = createSeededRng(seed);
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -533,6 +534,16 @@ function findContextAction() {
   if (specCand) {
     return { type: 'spectral_codex', candidate: specCand, prompt: specCand.prompt };
   }
+  for (const rNode of (sectorRuntime.resourceNodes || [])) {
+    if (rNode.data.remaining > 0.15 && rNode.data.name?.includes('Ring Plume') && flight.position.distanceTo(rNode.root.position) <= 295) {
+      const pName = sectorRuntime.planets[0]?.data?.name?.split(' ')[0]?.toUpperCase() || 'RING';
+      return {
+        type: 'pulse_plume',
+        target: rNode,
+        prompt: `[F] PULSE-SCAN ${pName} RING PLUME (+185 TB) · [M] 3D SLINGSHOT NAV-CHART`,
+      };
+    }
+  }
   return null;
 }
 
@@ -611,6 +622,16 @@ function executeContextAction() {
         clue: `★ CODEX LOGGED: ${entry.spectralClass.slice(0, 34).toUpperCase()}`,
         palette: campaign.currentSector === 1 ? 'violet' : 'cyan',
       });
+    }
+  } else if (ctxAct.type === 'pulse_plume') {
+    const rn = ctxAct.target;
+    if (scanner.emitHolographicScanWave(flight.position, campaign.shipSpec)) audio.playScanPulse();
+    if (rn.data.remaining > 0.15) {
+      rn.data.remaining = Math.max(0, rn.data.remaining - 0.5);
+      campaign.surveyDataTB += 185;
+      campaign.fuel = Math.min(campaign.shipSpec.maxFuel, campaign.fuel + (rn.data.fuelYield || 24));
+      callouts.spawn(rn.root.position, '+185 TB · RING PLUME SPECTRUM LOGGED', 'gold');
+      audio.playDiscoveryChime();
     }
   }
 }
@@ -1036,7 +1057,7 @@ function stepSimulation(dt) {
   const ctxAct = findContextAction();
   let nearestText = scanner.isScanning
     ? `3D PULSE SCAN EXPANDING (${Math.round(scanner.currentRadius)}m)`
-    : (campaign.shipId === 'excavator' ? 'HOLD LMB: BLUE MINING BEAM · [G]+CLICK DRONE TARGET' : 'LMB: PRIMARY WEAPON · [P] FREE-CAM · [F] SURVEY');
+    : (campaign.shipId === 'excavator' ? 'HOLD LMB: MINING BEAM · [G]+LMB DRONE' : 'LMB: LASER/MINE · [F] PULSE SCAN · [P] FREE-CAM');
   if (flight.slingshotBodyName) nearestText = `GRAVITY SLINGSHOT: ${flight.slingshotBodyName.toUpperCase()}`;
   else if (campaign.waypointTarget && campaign.waypointTarget.sectorIndex === campaign.currentSector) {
     const wpPos = campaign.waypointTarget.position;
@@ -1169,3 +1190,6 @@ if (isShotMode) {
 } else {
   bootInteractiveExperience();
 }
+}
+
+initializeSpaceExpeditionEngine();

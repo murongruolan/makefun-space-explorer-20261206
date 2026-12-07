@@ -1,6 +1,6 @@
 // VFX #1: Segmented Heavy Industrial Truss Stargate (236m), 4 Giant Emitter Arms, Starry Vortex & Scale Buoys.
 import * as THREE from 'three';
-import { createRadialGlowSprite, sharedShipRimUniform } from './shipMesh.js';
+import { createRadialGlowSprite, sharedShipRimUniform } from './render/glbLoader.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
 
 export function createStargateEventHorizonShader(initialActive = true) {

@@ -30,6 +30,7 @@ export function applyDeterministicShotStaging(shotName, api) {
     if (rt.resourceNodes[1]) rt.resourceNodes[1].root.position.set(-162, 18, -225);
     if (rt.resourceNodes[0]) rt.resourceNodes[0].root.position.set(192, 22, -375);
     if (rt.resourceNodes[2]) { rt.resourceNodes[2].data.remaining = 0; rt.resourceNodes[2].root.visible = false; }
+    if (rt.asteroidBelts[0]) rt.asteroidBelts[0].data.position = [-340, 14, 95];
     if (rt.asteroidBelts[1]) rt.asteroidBelts[1].root.visible = false;
 
     campaign.elapsedSeconds = 365.65;

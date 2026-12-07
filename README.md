@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/murongruolan/makefun-space-explorer-20261206/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 [![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/murongruolan/makefun-space-explorer-20261206/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 
-**HELIOPAUSE: THE THREE GATES (v3.3)** — A cinematic 3D WebGL deep-space exploration, industrial mining, autonomous drone, stargate expedition, and Open-Horizon Free Exploration game built on a vendored Three.js build and a zero-dependency binary glTF 2.0 (`.glb`) Tier-1/Tier-2 priority streaming PBR/HDR pipeline (`< 400 ms` instant interactive Hangar boot, zero external network requests).
+**HELIOPAUSE: THE THREE GATES (v3.4)** — A cinematic 3D WebGL deep-space exploration, industrial mining, autonomous drone, stargate expedition, and Open-Horizon Free Exploration game built on a vendored Three.js build and a zero-dependency binary glTF 2.0 (`.glb`) Tier-1/Tier-2 priority streaming PBR/HDR pipeline (`< 400 ms` instant interactive Hangar boot, zero external network requests).
 
 ## Core Systems & Gameplay Loop
 
