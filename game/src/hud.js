@@ -237,7 +237,7 @@ export function createExpeditionHudController(callbacks) {
       if (campaign.hangarDrones.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'fit-stat-group';
-        empty.innerHTML = `<p style="font-size:11px;color:#8fa3b8">仓库暂无空闲无人机，可前往「交易 Market」采购各系无人机。</p>`;
+        empty.innerHTML = `<p style="font-size:11px;color:#8fa3b8">No spare drones in station warehouse. Visit <b>[MARKET]</b> to requisition Mining, Combat, or Repair drones.</p>`;
         elWarehouseList.appendChild(empty);
       } else {
         campaign.hangarDrones.forEach((d) => {
@@ -245,7 +245,7 @@ export function createExpeditionHudController(callbacks) {
           const card = document.createElement('div');
           card.className = 'drone-item-card';
           card.draggable = true;
-          card.innerHTML = `<div><h5>${meta.name}</h5><p>带宽 ${meta.bandwidth} Mbit · HP ${Math.round(d.hp)}/${meta.maxHp}</p></div><button class="btn-small">装配 +</button>`;
+          card.innerHTML = `<div><h5>${meta.name}</h5><p>BW ${meta.bandwidth} Mbit · HP ${Math.round(d.hp)}/${meta.maxHp}</p></div><button class="btn-small">EQUIP +</button>`;
           card.addEventListener('dragstart', () => { dragPayload = { source: 'warehouse', uid: d.uid }; });
           card.querySelector('button')?.addEventListener('click', (ev) => {
             ev.stopPropagation();
@@ -272,11 +272,11 @@ export function createExpeditionHudController(callbacks) {
         if (eq) {
           const meta = DRONE_TYPES[eq.type] || DRONE_TYPES.combat;
           node.draggable = true;
-          node.innerHTML = `<span class="s-tag">${meta.shortName}</span><span class="s-bw">${meta.bandwidth} Mb · 卸下</span>`;
+          node.innerHTML = `<span class="s-tag">${meta.shortName}</span><span class="s-bw">${meta.bandwidth} Mb · UNFIT</span>`;
           node.addEventListener('dragstart', () => { dragPayload = { source: 'ring', uid: eq.uid }; });
           node.addEventListener('click', () => callbacks.onUninstallDrone?.(eq.uid));
         } else {
-          node.innerHTML = `<span class="s-tag" style="color:#6c879c">EMPTY #${i + 1}</span><span class="s-bw" style="color:#5c7488">拖拽安装</span>`;
+          node.innerHTML = `<span class="s-tag" style="color:#6c879c">EMPTY #${i + 1}</span><span class="s-bw" style="color:#5c7488">DRAG TO FIT</span>`;
         }
         elFittingSlotNodes.appendChild(node);
       }
@@ -288,32 +288,32 @@ export function createExpeditionHudController(callbacks) {
       const cargoUsed = Math.round(campaign.cargoUsedTons());
       elFittingStatsBody.innerHTML = `
         <div class="fit-stat-group">
-          <h4>攻击系统 · OFFENSE</h4>
-          <div class="fit-kv"><span>主武器配置</span><b>${spec.weaponLabel}</b></div>
-          <div class="fit-kv"><span>左键模式</span><b>${spec.id === 'excavator' ? '蓝色粒子采矿光束 (零过热)' : '直瞄星舰火力系统'}</b></div>
+          <h4>OFFENSE</h4>
+          <div class="fit-kv"><span>Primary Weapon</span><b>${spec.weaponLabel}</b></div>
+          <div class="fit-kv"><span>LMB Mode</span><b>${spec.id === 'excavator' ? 'Twin Particle Mining Beams' : 'Direct-Aim Shipboard Guns'}</b></div>
         </div>
         <div class="fit-stat-group">
-          <h4>防御矩阵 · DEFENSE</h4>
-          <div class="fit-kv"><span>外层六边形蜂窝护盾</span><b class="accent-gold">${Math.round(spec.maxShield)} SHD</b></div>
-          <div class="fit-kv"><span>内层结构装甲</span><b class="accent-cyan">${Math.round(spec.maxHull)} ARM</b></div>
-          <div class="fit-kv"><span>日冕热防护倍率</span><b>${spec.thermalShieldMult.toFixed(2)}×</b></div>
+          <h4>DEFENSE MATRIX</h4>
+          <div class="fit-kv"><span>Hex Honeycomb Shield</span><b class="accent-gold">${Math.round(spec.maxShield)} SHD</b></div>
+          <div class="fit-kv"><span>Structural Hull Armor</span><b class="accent-cyan">${Math.round(spec.maxHull)} ARM</b></div>
+          <div class="fit-kv"><span>Corona Thermal Rating</span><b>${spec.thermalShieldMult.toFixed(2)}×</b></div>
         </div>
         <div class="fit-stat-group">
-          <h4>机动与货舱 · NAVIGATION &amp; HOLD</h4>
-          <div class="fit-kv"><span>常规极速 / [B] 超巡</span><b>${spec.maxSpeed} / ${Math.round(spec.maxSpeed * 3.4)} m/s</b></div>
-          <div class="fit-kv"><span>推进推力</span><b>${spec.thrust} kN</b></div>
-          <div class="fit-kv"><span>矿石货舱容量</span><b>${cargoUsed} / ${spec.cargoCapacity} t</b></div>
+          <h4>NAVIGATION &amp; HOLD</h4>
+          <div class="fit-kv"><span>Cruise / [B] Overdrive</span><b>${spec.maxSpeed} / ${Math.round(spec.maxSpeed * 3.4)} m/s</b></div>
+          <div class="fit-kv"><span>Main Thruster Output</span><b>${spec.thrust} kN</b></div>
+          <div class="fit-kv"><span>Ore Cargo Hold</span><b>${cargoUsed} / ${spec.cargoCapacity} t</b></div>
         </div>
         <div class="fit-stat-group">
-          <h4>无人机带宽 · DRONE BANDWIDTH</h4>
-          <div class="fit-kv"><span>已用带宽 / 上限</span><b class="accent-cyan">${bwUsed} / ${spec.droneBandwidth} Mbit/s</b></div>
-          <div class="fit-kv"><span>已挂架位 / 最大槽位</span><b>${campaign.equippedDrones.length} / ${spec.maxDrones} 架</b></div>
-          <div class="fit-kv"><span>最大指派控制距离</span><b>450 m ([G]+左键)</b></div>
+          <h4>DRONE BANDWIDTH</h4>
+          <div class="fit-kv"><span>Bandwidth Load</span><b class="accent-cyan">${bwUsed} / ${spec.droneBandwidth} Mbit/s</b></div>
+          <div class="fit-kv"><span>Active Hardpoints</span><b>${campaign.equippedDrones.length} / ${spec.maxDrones} SLOTS</b></div>
+          <div class="fit-kv"><span>Command Link Range</span><b>450 m ([G] + LMB)</b></div>
         </div>
         <div class="fit-stat-group">
-          <h4>港务账户 · ACCOUNT</h4>
-          <div class="fit-kv"><span>星际信用点 (CR)</span><b class="accent-gold">${Math.round(campaign.creditsCR).toLocaleString('en-US')} CR</b></div>
-          <div class="fit-kv"><span>勘探科研数据 (TB)</span><b class="accent-cyan">${campaign.surveyDataTB.toLocaleString('en-US')} TB</b></div>
+          <h4>STATION ACCOUNT</h4>
+          <div class="fit-kv"><span>Station Credits</span><b class="accent-gold">${Math.round(campaign.creditsCR).toLocaleString('en-US')} CR</b></div>
+          <div class="fit-kv"><span>Survey Telemetry</span><b class="accent-cyan">${campaign.surveyDataTB.toLocaleString('en-US')} TB</b></div>
         </div>
       `;
     }
@@ -329,8 +329,8 @@ export function createExpeditionHudController(callbacks) {
       const isFree = Boolean(campaign.freeExplorationMode);
       btnStationFreeMode.classList.toggle('free-active', isFree);
       btnStationFreeMode.textContent = isFree
-        ? '★ 无界自由探索模式已开启 (全舰开放/燃料自持/深空跃迁) · 点击切回战役'
-        : '模式：战役开拓 Campaign ⇄ 点击开启「无界自由探索 Free Explore」';
+        ? '★ FREE EXPLORE: ACTIVE (ALL SHIPS · AUTO-REGEN)'
+        : 'MODE: CAMPAIGN ⇄ FREE EXPLORE';
     }
 
     if (activeStationTab === 'fitting') {
@@ -343,7 +343,7 @@ export function createExpeditionHudController(callbacks) {
     if (activeStationTab === 'hangar') {
       const title = document.createElement('div');
       title.className = 'station-section-label';
-      title.textContent = '停泊舰船总览 · 切换已拥有舰船触发机库揭幕镜头';
+      title.textContent = 'ORBITAL FLEET BAY · SELECT VESSEL FOR HANGAR REVEAL';
       elStationTabBody.appendChild(title);
 
       Object.values(PLAYABLE_SHIPS).forEach((s) => {
@@ -351,21 +351,24 @@ export function createExpeditionHudController(callbacks) {
         const cur = campaign.shipId === s.id;
         const card = document.createElement('div');
         card.className = `hangar-card${cur ? ' active' : ''}${!owned ? ' locked-ship' : ''}`;
-        const btnTxt = cur ? '当前执飞' : owned ? (s.priceCR === 0 && !campaign.ownedShips.has(s.id) ? '免费启用' : '登舰切换') : `${s.priceCR} CR · 去购买`;
+        const btnTxt = cur
+          ? 'ACTIVE VESSEL'
+          : owned
+            ? (s.priceCR === 0 && !campaign.ownedShips.has(s.id) ? 'CLAIM FREE' : 'BOARD SHIP')
+            : `UNLOCK · ${s.priceCR.toLocaleString('en-US')} CR`;
         card.innerHTML = `
           <div>
             <h4>${s.name} · ${s.role}</h4>
             <p>${s.perkText}</p>
-            <p style="color:#6fd8e6;margin-top:2px">带宽 ${s.droneBandwidth}Mb (${s.maxDrones}架) · 货舱 ${s.cargoCapacity}t · 护盾 ${s.maxShield}</p>
+            <p style="color:#6fd8e6;margin-top:2px">BW ${s.droneBandwidth} Mb (${s.maxDrones} Slots) · Hold ${s.cargoCapacity}t · Shield ${s.maxShield}</p>
           </div>
           <button class="btn-small${!owned ? ' gold' : ''}" ${cur ? 'disabled' : ''}>${btnTxt}</button>
         `;
         card.addEventListener('click', () => {
           if (cur) return;
           if (!owned) {
-            // Clicking an unowned paid ship automatically jumps straight to [交易 Market]!
             switchStationTab('market');
-            showToast(`尚未拥有 ${s.name}，已自动跳转至 [交易 Market] 舰船采购中心`);
+            showToast(`${s.name} not yet unlocked — opened [MARKET] Shipyard`);
             return;
           }
           callbacks.onSelectShip?.(s.id);
@@ -376,7 +379,7 @@ export function createExpeditionHudController(callbacks) {
       // 1. Ore Exchange
       const oreHdr = document.createElement('div');
       oreHdr.className = 'station-section-label';
-      oreHdr.textContent = '矿石交易所 · ORE EXCHANGE (出售矿石赚取 CR)';
+      oreHdr.textContent = 'ORE EXCHANGE · SELL MINED ORE FOR CREDITS (CR)';
       elStationTabBody.appendChild(oreHdr);
 
       const totalTons = campaign.cargoUsedTons();
@@ -384,7 +387,7 @@ export function createExpeditionHudController(callbacks) {
         const sellAllBtn = document.createElement('button');
         sellAllBtn.className = 'btn-primary';
         sellAllBtn.style.width = '100%';
-        sellAllBtn.textContent = `一键出售货舱全部矿石 (${totalTons.toFixed(1)} t)`;
+        sellAllBtn.textContent = `SELL ALL CARGO ORE (${totalTons.toFixed(1)} t)`;
         sellAllBtn.addEventListener('click', () => callbacks.onSellOre?.('ALL'));
         elStationTabBody.appendChild(sellAllBtn);
       }
@@ -396,9 +399,9 @@ export function createExpeditionHudController(callbacks) {
         row.innerHTML = `
           <div>
             <h4>${ore.name} (${ore.unitPrice} CR / t)</h4>
-            <p>当前货舱储量：<b>${have.toFixed(1)} t</b> · 估值 ${Math.round(have * ore.unitPrice)} CR</p>
+            <p>In Cargo Hold: <b>${have.toFixed(1)} t</b> · Value ${Math.round(have * ore.unitPrice)} CR</p>
           </div>
-          <button class="btn-small gold" ${have <= 0.05 ? 'disabled' : ''}>出售</button>
+          <button class="btn-small gold" ${have <= 0.05 ? 'disabled' : ''}>SELL</button>
         `;
         row.querySelector('button')?.addEventListener('click', (ev) => {
           ev.stopPropagation();
@@ -410,7 +413,7 @@ export function createExpeditionHudController(callbacks) {
       // 2. Shipyard Market
       const shipHdr = document.createElement('div');
       shipHdr.className = 'station-section-label';
-      shipHdr.textContent = '星际造船厂 · SHIPYARD (含 0 CR 免费工业采矿舰)';
+      shipHdr.textContent = 'ORBITAL SHIPYARD · INCLUDES 0 CR MINING BARGE';
       elStationTabBody.appendChild(shipHdr);
 
       Object.values(PLAYABLE_SHIPS).forEach((s) => {
@@ -418,14 +421,14 @@ export function createExpeditionHudController(callbacks) {
         const canAfford = campaign.creditsCR >= s.priceCR;
         const row = document.createElement('div');
         row.className = `hangar-card${owned ? ' active' : ''}`;
-        const priceLabel = s.priceCR === 0 ? '0 CR 免费' : `${s.priceCR} CR`;
+        const priceLabel = s.priceCR === 0 ? '0 CR · FREE' : `${s.priceCR.toLocaleString('en-US')} CR`;
         row.innerHTML = `
           <div>
             <h4>${s.name} (${priceLabel})</h4>
             <p>${s.perkText}</p>
           </div>
           <button class="btn-small${owned ? '' : ' gold'}" ${(!owned && !canAfford) || (owned && campaign.shipId === s.id) ? 'disabled' : ''}>
-            ${owned ? (campaign.shipId === s.id ? '执飞中' : '登舰') : (s.priceCR === 0 ? '免费领取' : '购买')}
+            ${owned ? (campaign.shipId === s.id ? 'ACTIVE' : 'BOARD') : (s.priceCR === 0 ? 'CLAIM FREE' : 'UNLOCK')}
           </button>
         `;
         row.querySelector('button')?.addEventListener('click', (ev) => {
@@ -439,7 +442,7 @@ export function createExpeditionHudController(callbacks) {
       // 3. Drone Depot
       const drnHdr = document.createElement('div');
       drnHdr.className = 'station-section-label';
-      drnHdr.textContent = '无人机军械库 · DRONE DEPOT (购入空间站仓库)';
+      drnHdr.textContent = 'DRONE ARMORY · REQUISITION TO STATION WAREHOUSE';
       elStationTabBody.appendChild(drnHdr);
 
       Object.values(DRONE_TYPES).forEach((dt) => {
@@ -451,7 +454,7 @@ export function createExpeditionHudController(callbacks) {
             <h4>${dt.name} (${dt.priceCR} CR · ${dt.bandwidth} Mbit)</h4>
             <p>${dt.summary}</p>
           </div>
-          <button class="btn-small gold" ${!ok ? 'disabled' : ''}>采购 +1</button>
+          <button class="btn-small gold" ${!ok ? 'disabled' : ''}>BUY +1</button>
         `;
         row.querySelector('button')?.addEventListener('click', (ev) => {
           ev.stopPropagation();
@@ -462,7 +465,7 @@ export function createExpeditionHudController(callbacks) {
     } else if (activeStationTab === 'tech') {
       const techHdr = document.createElement('div');
       techHdr.className = 'station-section-label';
-      techHdr.textContent = '先驱科研矩阵 · TECH LAB (使用勘探数据 TB 解锁)';
+      techHdr.textContent = 'PRECURSOR TECH MATRIX · UNLOCK WITH SURVEY DATA (TB)';
       elStationTabBody.appendChild(techHdr);
 
       SHIP_UPGRADES.forEach((upg) => {
@@ -475,7 +478,7 @@ export function createExpeditionHudController(callbacks) {
             <h4>${upg.name} (${upg.costTB} TB)</h4>
             <p>${upg.summary}</p>
           </div>
-          <button class="btn-small" ${owned || !ok ? 'disabled' : ''}>${owned ? '已研发' : '解锁'}</button>
+          <button class="btn-small" ${owned || !ok ? 'disabled' : ''}>${owned ? 'INSTALLED' : 'RESEARCH'}</button>
         `;
         card.addEventListener('click', () => {
           if (!owned && ok) callbacks.onBuyUpgrade?.(upg.id);
@@ -486,20 +489,20 @@ export function createExpeditionHudController(callbacks) {
       const codexHdr = document.createElement('div');
       codexHdr.className = 'station-section-label';
       const codexEntries = campaign.celestialCodex ? [...campaign.celestialCodex.values()] : [];
-      codexHdr.textContent = `天体光谱测绘博物志 · SURVEY CODEX (${codexEntries.length} 已收录)`;
+      codexHdr.textContent = `CELESTIAL SURVEY CODEX (${codexEntries.length} CATALOGED)`;
       elStationTabBody.appendChild(codexHdr);
 
       const jumpBtn = document.createElement('button');
       jumpBtn.className = 'btn-primary';
       jumpBtn.style.width = '100%';
-      jumpBtn.textContent = '★ 离站并跃迁至未知深空边疆 (Sector IV+)';
+      jumpBtn.textContent = '★ UNDOCK & JUMP TO UNCHARTED FRONTIER (SECTOR IV+)';
       jumpBtn.addEventListener('click', () => callbacks.onJumpUnchartedFromStation?.());
       elStationTabBody.appendChild(jumpBtn);
 
       if (codexEntries.length === 0) {
         const tip = document.createElement('div');
         tip.className = 'fit-stat-group';
-        tip.innerHTML = `<p style="font-size:11px;color:#9ab2c6">飞近任意行星、卡西尼环、富集矿带或远古巨构按 <b>[F]</b> 即可采集表面成分、温度与轨道光谱记入博物志。</p>`;
+        tip.innerHTML = `<p style="font-size:11px;color:#9ab2c6">Approach any planet, Cassini ring, rich ore belt, or Precursor megastructure and press <b>[F]</b> to log its spectral class, temperature, and composition.</p>`;
         elStationTabBody.appendChild(tip);
       } else {
         codexEntries.slice().reverse().forEach((ce) => {
@@ -507,9 +510,9 @@ export function createExpeditionHudController(callbacks) {
           item.className = 'fit-stat-group';
           item.innerHTML = `
             <h4>[${ce.sectorTag}] ${ce.name}</h4>
-            <div class="fit-kv"><span>光谱分类</span><b>${ce.spectralClass}</b></div>
-            <div class="fit-kv"><span>表面/视界温度</span><b class="accent-gold">${ce.temperature}</b></div>
-            <div class="fit-kv"><span>物质组分</span><b>${ce.composition}</b></div>
+            <div class="fit-kv"><span>Spectral Class</span><b>${ce.spectralClass}</b></div>
+            <div class="fit-kv"><span>Temperature</span><b class="accent-gold">${ce.temperature}</b></div>
+            <div class="fit-kv"><span>Composition</span><b>${ce.composition}</b></div>
             <p style="font-size:10.5px;color:#8fa8bc;margin-top:3px">${ce.fieldSummary}</p>
           `;
           elStationTabBody.appendChild(item);

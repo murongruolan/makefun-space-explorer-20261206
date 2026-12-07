@@ -455,12 +455,12 @@ export function createFreeExplorationController({ campaign, notifyToast, setTopB
         grantFreeExplorationLoadout();
         if (!silent) {
           audio?.playDiscoveryChime?.();
-          notifyToast?.('已开启 [无界深空自由探索模式]：全 4 舰与三系无人机开放 · 燃料纳米自持 · 海盗中立 · 未知深空扇区跃迁已解锁！', 3800);
+          notifyToast?.('OPEN-HORIZON FREE EXPLORATION ACTIVE · ALL 4 VESSELS & DRONES UNLOCKED · PEACEFUL SURVEY & SECTOR IV+ JUMPS READY', 3800);
         }
       } else {
         restoreCampaignLoadout();
         if (!silent) {
-          notifyToast?.('已切回 [战役开拓模式 Campaign]：恢复标准经济与交战规则', 2800);
+          notifyToast?.('CAMPAIGN EXPEDITION MODE RESTORED · STANDARD ECONOMY & COMBAT RULES ACTIVE', 2800);
         }
       }
       return next;
@@ -470,7 +470,7 @@ export function createFreeExplorationController({ campaign, notifyToast, setTopB
       hud?.setObservatoryMode?.(observatoryActive);
       if (observatoryActive) {
         flight.orbitActive = true;
-        notifyToast?.('观景巡航视角 [P] 已开启 · 拖拽鼠标 360° 环绕赏景 · 滚轮缩放 · 再按 [P] 恢复 HUD', 2200);
+        notifyToast?.('OBSERVATORY FREE-CAM [P] ACTIVE · DRAG MOUSE TO ORBIT 360° · WHEEL ZOOM · [P] RESTORE HUD', 2200);
       } else {
         flight.orbitActive = false;
         flight.orbitYaw = 0;
@@ -488,7 +488,7 @@ export function createFreeExplorationController({ campaign, notifyToast, setTopB
         milestoneChecked = true;
         campaign.freeExplorationUnlocked = true;
         audio?.playDiscoveryChime?.();
-        setTopBanner?.('★ 远征里程碑达成 · 已授勋解锁 [OPEN-HORIZON FREE EXPLORATION · 无界深空自由探索模式]！');
+        setTopBanner?.('★ EXPEDITION MILESTONE ACHIEVED · OPEN-HORIZON FREE EXPLORATION UNLOCKED');
         setTimeout(() => setTopBanner?.(''), 4200);
         return true;
       }
@@ -506,7 +506,7 @@ export function createFreeExplorationController({ campaign, notifyToast, setTopB
             obj: p,
             data: p.data,
             pos: p.root.position,
-            prompt: `[F] 光谱测绘 ${p.data.name.toUpperCase()} · 记录天体博物志 (+SURVEY CODEX)`,
+            prompt: `[F] SPECTRAL SURVEY ${p.data.name.toUpperCase()} (+CELESTIAL CODEX)`,
           };
         }
       }
@@ -518,7 +518,7 @@ export function createFreeExplorationController({ campaign, notifyToast, setTopB
             obj: belt,
             data: belt.data,
             pos: bPos,
-            prompt: `[F] 光谱测绘 ${belt.data.name.toUpperCase()} 矿物晶格 · 记录博物志`,
+            prompt: `[F] SPECTRAL SURVEY ${belt.data.name.toUpperCase()} LATTICE (+CODEX)`,
           };
         }
       }
@@ -529,7 +529,7 @@ export function createFreeExplorationController({ campaign, notifyToast, setTopB
             obj: m,
             data: m.data,
             pos: m.root.position,
-            prompt: `[F] 测绘 ${m.data.name.toUpperCase()} 远古光谱特征 · 记录博物志`,
+            prompt: `[F] SPECTRAL SURVEY ${m.data.name.toUpperCase()} RELIC (+CODEX)`,
           };
         }
       }
@@ -544,7 +544,7 @@ export function createFreeExplorationController({ campaign, notifyToast, setTopB
       if (candidate.data.id) campaign.discoveredSiteIds.add(candidate.data.id);
       audio?.playDiscoveryChime?.();
       callouts?.spawn(candidate.pos, `SPECTRAL CODEX +${bonusTB} TB · ${entry.name}`, 'gold');
-      notifyToast?.(`博物志已收录 [${entry.name}]：${entry.spectralClass} · 表面温度 ${entry.temperature}`, 3600);
+      notifyToast?.(`CODEX LOGGED [${entry.name}]: ${entry.spectralClass} · ${entry.temperature}`, 3600);
       return entry;
     },
     stepAutonomy(dt) {

@@ -635,7 +635,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
             if (campaign.cargoFreeTons() <= 0.05) {
               if (cargoFullWarnCd <= 0 && notifyToast) {
                 cargoFullWarnCd = 3.0;
-                notifyToast('货舱已满！请返回空间站 [交易 Market] 出售矿石');
+                notifyToast('CARGO HOLD FULL · DOCK AT MERIDIAN ARK [MARKET] TO SELL ORE');
               }
             } else {
               const carved = carveOreFromRock(bestRock, 1.35);

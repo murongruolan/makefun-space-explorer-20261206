@@ -250,7 +250,7 @@ export function createAutonomousDroneBay(worldScene) {
       const wantDeploy = typeof forceState === 'boolean' ? forceState : !deployed;
       if (wantDeploy && eqCount === 0) {
         deployed = false;
-        if (notifyToast) notifyToast('暂未装配无人机，请前往空间站装配');
+        if (notifyToast) notifyToast('NO DRONES EQUIPPED · DOCK AT STATION [FITTING] TO MOUNT DRONES');
         return false;
       }
       deployed = wantDeploy;
@@ -271,8 +271,8 @@ export function createAutonomousDroneBay(worldScene) {
         }
       });
       if (notifyToast) {
-        if (deployed) notifyToast('无人机群已放飞 · 按住 [G] + 鼠标点击目标 指派无人机采集/迎击');
-        else notifyToast('无人机群已收回舱内 · 正在自动缓慢修复机体耐久');
+        if (deployed) notifyToast('DRONE WING DEPLOYED · HOLD [G] + LEFT CLICK TARGET TO ASSIGN');
+        else notifyToast('DRONE WING RECALLED · NANITE BAY RESTORING DRONE INTEGRITY');
       }
       return deployed;
     },
@@ -293,7 +293,7 @@ export function createAutonomousDroneBay(worldScene) {
         }
         removeUnitAt(idx);
         audio?.playExplosion?.();
-        if (notifyToast) notifyToast(`警告：${dName} 耐久归零被敌火击毁！`);
+        if (notifyToast) notifyToast(`ALERT: ${dName.toUpperCase()} DESTROYED BY HOSTILE FIRE`);
       }
     },
     notifyMothershipAttacked(attackerEnemy) {
@@ -305,11 +305,11 @@ export function createAutonomousDroneBay(worldScene) {
     assignTargetAtScreen(ndcX, ndcY, camera, shipPos, campaign, sectorRuntime, combatSystem, notifyToast) {
       syncUnitsWithCampaign(campaign, shipPos);
       if ((campaign?.equippedDrones?.length || 0) === 0) {
-        if (notifyToast) notifyToast('暂未装配无人机，请前往空间站装配');
+        if (notifyToast) notifyToast('NO DRONES EQUIPPED · DOCK AT STATION [FITTING] TO MOUNT DRONES');
         return false;
       }
       if (!deployed) {
-        if (notifyToast) notifyToast('请先按 [R] 放飞无人机');
+        if (notifyToast) notifyToast('PRESS [R] TO DEPLOY DRONE WING FIRST');
         return false;
       }
 
@@ -345,7 +345,7 @@ export function createAutonomousDroneBay(worldScene) {
       }
 
       if (candidates.length === 0) {
-        if (notifyToast) notifyToast('未点中有效目标（可点击矿石小行星、敌舰或受损卫星）');
+        if (notifyToast) notifyToast('NO VALID TARGET AT CURSOR (CLICK ORE ASTEROID, HOSTILE OR RELAY)');
         return false;
       }
 
@@ -355,7 +355,7 @@ export function createAutonomousDroneBay(worldScene) {
       const maxR = GAME_CONFIG.droneControlRange || 450;
 
       if (dist > maxR) {
-        if (notifyToast) notifyToast('目标超出无人机最大控制距离 450m');
+        if (notifyToast) notifyToast('TARGET BEYOND 450m MAXIMUM DRONE CONTROL RANGE');
         return false;
       }
 
@@ -365,8 +365,8 @@ export function createAutonomousDroneBay(worldScene) {
         autoDefendTarget = null;
         if (notifyToast) {
           notifyToast(hasCombat
-            ? `战斗无人机已锁定迎击 [${picked.name}] (${Math.round(dist)}m)`
-            : `已标记敌舰 [${picked.name}]（当前未装备战斗无人机）`);
+            ? `INTERCEPT · ENGAGED: ${picked.name} (${Math.round(dist)}m)`
+            : `HOSTILE MARKED: ${picked.name} (NO COMBAT DRONE EQUIPPED)`);
         }
       } else if (picked.kind === 'rock') {
         const hasMining = units.some((u) => u.type === 'mining');
@@ -376,31 +376,31 @@ export function createAutonomousDroneBay(worldScene) {
         }
         if (notifyToast) {
           notifyToast(hasMining
-            ? `采矿无人机已指派采集 [${picked.name}] (${Math.round(dist)}m)`
-            : `已标记矿石 [${picked.name}]（当前未装备采矿无人机）`);
+            ? `MINING · LOCKED: ${picked.name} (${Math.round(dist)}m)`
+            : `ORE MARKED: ${picked.name} (NO MINING DRONE EQUIPPED)`);
         }
       } else if (picked.kind === 'sat') {
         lockedSurveyTarget = picked;
-        if (notifyToast) notifyToast(`工程无人机已前往抢修 [${picked.name}] (${Math.round(dist)}m)`);
+        if (notifyToast) notifyToast(`REPAIR · DISPATCHED: ${picked.name} (${Math.round(dist)}m)`);
       }
       return true;
     },
     getHudSummary(shipPos, campaign) {
       const maxR = GAME_CONFIG.droneControlRange || 450;
-      let tName = '护航待命 · STANDBY';
+      let tName = 'ESCORT · STANDBY';
       let tDist = null;
       if (lockedCombatTarget && !lockedCombatTarget.dead) {
-        tName = lockedCombatTarget.name;
+        tName = `INTERCEPT · ${lockedCombatTarget.name}`;
         tDist = Math.round(shipPos.distanceTo(lockedCombatTarget.root.position));
       } else if (autoDefendTarget && !autoDefendTarget.dead) {
-        tName = `迎击: ${autoDefendTarget.name}`;
+        tName = `INTERCEPT · ${autoDefendTarget.name}`;
         tDist = Math.round(shipPos.distanceTo(autoDefendTarget.root.position));
       } else if (lockedMineTarget && !lockedMineTarget.depleted) {
         lockedMineTarget.root.getWorldPosition(tmpTargetPos);
-        tName = lockedMineTarget.name;
+        tName = `MINING · ${lockedMineTarget.name}`;
         tDist = Math.round(shipPos.distanceTo(tmpTargetPos));
       } else if (lockedSurveyTarget && !lockedSurveyTarget.obj.data.repaired) {
-        tName = lockedSurveyTarget.name;
+        tName = `REPAIR · ${lockedSurveyTarget.name}`;
         tDist = Math.round(shipPos.distanceTo(lockedSurveyTarget.pos));
       }
       return {
@@ -437,7 +437,7 @@ export function createAutonomousDroneBay(worldScene) {
           lockedMineTarget.root.getWorldPosition(tmpTargetPos);
           if (shipPos.distanceTo(tmpTargetPos) > maxR) {
             lockedMineTarget = null;
-            if (notifyToast) notifyToast('超出 450m 最大控制距离，采矿无人机已中止采集返航');
+            if (notifyToast) notifyToast('BEYOND 450m CONTROL RANGE · MINING DRONES RETURNING TO ESCORT');
           }
         }
       }
@@ -446,7 +446,7 @@ export function createAutonomousDroneBay(worldScene) {
           lockedCombatTarget = null;
         } else if (shipPos.distanceTo(lockedCombatTarget.root.position) > maxR) {
           lockedCombatTarget = null;
-          if (notifyToast) notifyToast('敌舰超出 450m 最大控制距离，战斗无人机已返航护航');
+          if (notifyToast) notifyToast('HOSTILE BEYOND 450m RANGE · COMBAT DRONES RETURNING TO ESCORT');
         }
       }
       if (autoDefendTarget) {
@@ -628,11 +628,11 @@ export function createAutonomousDroneBay(worldScene) {
                 audio?.playCapsuleCollect?.();
                 if (unloaded > 0) {
                   callouts?.spawn(shipPos, `DRONE UNLOAD +${unloaded.toFixed(1)}t`, 'cyan');
-                  if (notifyToast) notifyToast(`采矿无人机完成环绕卸货：+${unloaded.toFixed(1)}t 矿石已入舱`);
+                  if (notifyToast) notifyToast(`MINING DRONE UNLOADED +${unloaded.toFixed(1)}t ORE TO CARGO HOLD`);
                 }
                 if (campaign.cargoFreeTons() <= 0.05) {
                   u.state = 'orbit_ship';
-                  if (notifyToast) notifyToast('母舰货舱已满，采矿无人机暂停返工并护航待命');
+                  if (notifyToast) notifyToast('CARGO HOLD FULL · MINING DRONES HOLDING ESCORT FORMATION');
                 } else if (lockedMineTarget && !lockedMineTarget.depleted) {
                   u.state = 'mine_rock';
                 } else {

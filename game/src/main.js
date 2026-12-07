@@ -267,7 +267,7 @@ function triggerStationUndockLaunch() {
   if (hangarScene.mode === 'reveal') hangarScene.skipRevealCutscene();
   hud.setCutsceneSkipVisible(false);
   hud.setStationCutsceneUiHidden(true);
-  hud.setTopBanner('点火离港程序启动 · THRUSTER IGNITION & AIRLOCK CLEARANCE');
+  hud.setTopBanner('THRUSTER IGNITION · AIRLOCK CLEARANCE GRANTED');
   audio.playOverdriveIgnite();
 
   // Guarantee space assets finish warming up during the 2.55s airlock launch sequence
@@ -303,8 +303,8 @@ function syncFreeModeButtons() {
     const isFree = freeExplore.isFreeMode;
     btnChartFreeMode.classList.toggle('free-active', isFree);
     btnChartFreeMode.textContent = isFree
-      ? '★ 自由科考模式已开启 · 点击切回战役'
-      : '模式：战役开拓 ⇄ 点击开启自由科考';
+      ? 'FREE EXPLORE: ACTIVE'
+      : 'CAMPAIGN ⇄ FREE EXPLORE';
   }
   hud.refreshStationCards(campaign);
 }
@@ -357,7 +357,7 @@ const hud = createExpeditionHudController({
       await ensureModelLoaded(shipIdToRegistryKey(shipId));
       mountPlayableVessel(shipId, true);
       audio.playDiscoveryChime();
-      hud.showToast(`成功购置并登舰：${PLAYABLE_SHIPS[shipId].name}`);
+      hud.showToast(`VESSEL ACQUIRED & BOARDED: ${PLAYABLE_SHIPS[shipId].name}`);
       hud.switchStationTab('hangar');
       revealHoldSpaceSec = 0;
       hud.setStationCutsceneUiHidden(true);
@@ -365,7 +365,7 @@ const hud = createExpeditionHudController({
       hud.setTopBanner(`${campaign.shipSpec.hullCode} · ${campaign.shipSpec.name} — ${campaign.shipSpec.role}`);
       hangarScene.startShipRevealCutscene(campaign.shipSpec);
     } else {
-      hud.showToast('信用点 (CR) 不足，请先采集矿石或击毁敌舰赚取 CR');
+      hud.showToast('INSUFFICIENT CREDITS (CR) · MINE ORE OR INTERCEPT RAIDERS TO EARN CR');
     }
   },
   onSellOre(oreIdOrAll) {
@@ -378,13 +378,13 @@ const hud = createExpeditionHudController({
       }
       if (totalT > 0) {
         audio.playCapsuleCollect();
-        hud.showToast(`出售 ${totalT.toFixed(1)}t 矿石，入账 +${totalCR} CR！`);
+        hud.showToast(`SOLD ${totalT.toFixed(1)}t ORE · +${totalCR} CR CREDITED`);
       }
     } else {
       const r = campaign.sellOreInMarket(oreIdOrAll);
       if (r.soldTons > 0) {
         audio.playCapsuleCollect();
-        hud.showToast(`出售 ${r.soldTons.toFixed(1)}t 矿石，入账 +${r.earnedCR} CR！`);
+        hud.showToast(`SOLD ${r.soldTons.toFixed(1)}t ORE · +${r.earnedCR} CR CREDITED`);
       }
     }
     hud.refreshStationCards(campaign);
@@ -393,10 +393,10 @@ const hud = createExpeditionHudController({
     const r = campaign.buyDroneToWarehouse(droneType);
     if (r.ok) {
       audio.playCapsuleCollect();
-      hud.showToast('已采购 1 架无人机存入仓库，可在 [装配 Fitting] 拖拽安装');
+      hud.showToast('DRONE ADDED TO WAREHOUSE · OPEN [FITTING] TO EQUIP');
       hud.refreshStationCards(campaign);
     } else {
-      hud.showToast('信用点 (CR) 不足');
+      hud.showToast('INSUFFICIENT CREDITS (CR)');
     }
   },
   onInstallDrone(uid) {
@@ -406,9 +406,9 @@ const hud = createExpeditionHudController({
       droneBay.configureForShip(campaign.shipSpec, campaign.upgrades, campaign, flight.position);
       hud.refreshStationCards(campaign);
     } else if (r.reason === 'slots_full') {
-      hud.showToast(`该舰最大仅支持挂载 ${campaign.shipSpec.maxDrones} 架无人机`);
+      hud.showToast(`HARDPOINT LIMIT REACHED (MAX ${campaign.shipSpec.maxDrones} DRONES)`);
     } else if (r.reason === 'no_bandwidth') {
-      hud.showToast(`无人机带宽不足（上限 ${campaign.shipSpec.droneBandwidth} Mbit/s）`);
+      hud.showToast(`INSUFFICIENT DRONE BANDWIDTH (MAX ${campaign.shipSpec.droneBandwidth} Mbit/s)`);
     }
   },
   onUninstallDrone(uid) {
@@ -422,7 +422,7 @@ const hud = createExpeditionHudController({
     if (purchaseStationUpgrade(campaign, upgradeId)) {
       audio.playDiscoveryChime();
       droneBay.configureForShip(campaign.shipSpec, campaign.upgrades, campaign, flight.position);
-      hud.showToast('先驱科技模块研发完成！');
+      hud.showToast('PRECURSOR TECH MODULE INSTALLED');
       hud.refreshStationCards(campaign);
     }
   },
@@ -499,7 +499,7 @@ function syncFlightCursor() {
 function findContextAction() {
   if (!sectorRuntime || dockApproach.active) return null;
   if (sectorRuntime.station && flight.position.distanceTo(sectorRuntime.station.root.position) <= GAME_CONFIG.dockDistance) {
-    return { type: 'dock', prompt: '[F] 请求自动引导停靠 [THE MERIDIAN ARK] 空间站机库' };
+    return { type: 'dock', prompt: '[F] ENGAGE AUTO-DOCKING GUIDANCE · THE MERIDIAN ARK' };
   }
   for (const sat of sectorRuntime.satellites) {
     if (!sat.data.repaired && flight.position.distanceTo(sat.root.position) <= 92) {
@@ -577,7 +577,7 @@ function startGuidedStationDocking() {
   setCockpitView(false);
   releasePointerLock();
   audio.playDockingChime();
-  hud.setTopBanner('正在引导进入 [THE MERIDIAN ARK] 空间站 · DOCKING GUIDANCE ENGAGED');
+  hud.setTopBanner('DOCKING GUIDANCE ENGAGED · APPROACHING THE MERIDIAN ARK');
   syncFlightCursor();
 }
 
@@ -978,7 +978,7 @@ function stepSimulation(dt) {
       campaign.creditsCR = Math.max(0, Math.round((campaign.creditsCR || 0) - 40));
       if (campaign.currentSector !== 0) loadStarSector(0);
       enterStationHangarImmediate(false);
-      hud.showToast('舰体装甲耗尽！紧急救援艇已将您拖回 [THE MERIDIAN ARK] 机库全面修复', 3800);
+      hud.showToast('HULL INTEGRITY CRITICAL · EMERGENCY TUG RETURNED VESSEL TO MERIDIAN ARK HANGAR', 3800);
       return hangarScene.updateAndGetDof(0.016, elapsed);
     }
 

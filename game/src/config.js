@@ -8,26 +8,26 @@ export const GAME_CONFIG = {
 };
 
 export const ORE_TYPES = {
-  cryo_ore: { id: 'cryo_ore', name: '冰晶矿 · Cryo-Ice Ore', shortName: 'Cryo-Ice Ore', sectorIndex: 0, priceCR: 15, unitPrice: 15, color: 0x58ccff },
-  amethyst_ore: { id: 'amethyst_ore', name: '紫晶矿 · Amethyst Ore', shortName: 'Amethyst Ore', sectorIndex: 1, priceCR: 38, unitPrice: 38, color: 0xc866ff },
-  amber_ore: { id: 'amber_ore', name: '琥珀金矿 · Helios Gold-Ore', shortName: 'Helios Gold-Ore', sectorIndex: 2, priceCR: 85, unitPrice: 85, color: 0xffaa38 },
+  cryo_ore: { id: 'cryo_ore', name: 'Cryo-Ice Ore', shortName: 'Cryo-Ice Ore', sectorIndex: 0, priceCR: 15, unitPrice: 15, color: 0x58ccff },
+  amethyst_ore: { id: 'amethyst_ore', name: 'Amethyst Crystal Ore', shortName: 'Amethyst Ore', sectorIndex: 1, priceCR: 38, unitPrice: 38, color: 0xc866ff },
+  amber_ore: { id: 'amber_ore', name: 'Helios Gold-Ore', shortName: 'Helios Gold-Ore', sectorIndex: 2, priceCR: 85, unitPrice: 85, color: 0xffaa38 },
 };
 
 export const DRONE_TYPES = {
   mining: {
-    id: 'mining', name: '采矿无人机 · Mining Drone', shortName: 'Mining Drone',
+    id: 'mining', name: 'Mining Drone', shortName: 'Mining Drone',
     bandwidth: 25, maxHp: 70, oreCapTons: 8, orePodCapacity: 8, costCR: 60, priceCR: 60, color: 0x38d8ff,
-    summary: '25 Mbit · 8t 矿仓 · 长点射激光切割矿石并自动往返母舰卸货',
+    summary: '25 Mbit · 8t Pod · Precision laser extraction & autonomous cargo shuttle',
   },
   combat: {
-    id: 'combat', name: '战斗无人机 · Combat Drone', shortName: 'Combat Drone',
+    id: 'combat', name: 'Combat Drone', shortName: 'Combat Drone',
     bandwidth: 15, maxHp: 90, dps: 24, costCR: 75, priceCR: 75, color: 0xff6848,
-    summary: '15 Mbit · 24 DPS · 高速拦截敌机，母舰受击时自动护卫反击',
+    summary: '15 Mbit · 24 DPS · High-agility escort & automatic threat interception',
   },
   repair: {
-    id: 'repair', name: '维修无人机 · Repair Drone', shortName: 'Repair Drone',
+    id: 'repair', name: 'Repair Drone', shortName: 'Repair Drone',
     bandwidth: 10, maxHp: 60, healShield: 7.5, healHull: 4.5, costCR: 55, priceCR: 55, color: 0x2eff98,
-    summary: '10 Mbit · 持续发射绿色纳米光束缓慢恢复母舰护盾与装甲',
+    summary: '10 Mbit · Continuous emerald nanite beam restoring shield & hull armor',
   },
 };
 
@@ -40,7 +40,7 @@ export const PLAYABLE_SHIPS = {
     weaponType: 'pulse_cannon', weaponName: 'Twin Ion Pulse Cannon', weaponLabel: 'Twin Ion Pulse Cannon (48 DPS)', weaponDps: 48,
     slingshotBonus: 1.5, scanRadiusMult: 1.1, dataYieldMult: 1.0, thermalShieldMult: 1.0,
     palette: { primary: '#bfc6ce', secondary: '#232830', trim: '#4ea8bd', emissive: '#ffd9a0', plumeIdle: 0x2268d8, plumeFull: 0x72ecff, plumeBoost: 0x9cd8ff },
-    perkText: '开局高速侦察截击舰：双联速射电离脉冲炮 + 70 Mbit 无人机大带宽（上限 5 架）。',
+    perkText: 'High-velocity recon interceptor: Twin Ion Pulse Cannons + 70 Mbit drone bus (up to 5 drones).',
   },
   excavator: {
     id: 'excavator', name: 'ESV EXCAVATOR', role: 'MINING BARGE', keyHint: '2', costCR: 0, priceCR: 0, length: 26.0, hullCode: 'ESV-04',
@@ -50,7 +50,7 @@ export const PLAYABLE_SHIPS = {
     weaponType: 'mining_beam', weaponName: 'Blue Particle Mining Beam', weaponLabel: 'Blue Particle Mining Beam (0 Overheat)', weaponDps: 0,
     slingshotBonus: 1.12, scanRadiusMult: 1.25, dataYieldMult: 1.1, thermalShieldMult: 1.3,
     palette: { primary: '#9aa4ae', secondary: '#252b33', trim: '#d6922e', emissive: '#ffd9a0', plumeIdle: 0x2268d8, plumeFull: 0x72ecff, plumeBoost: 0x98dcff },
-    perkText: '免费重工采矿舰（0 CR）：专属左键无过热蓝色粒子采矿束 + 180t 巨型矿石货舱 + 50 Mbit 带宽。',
+    perkText: 'Free industrial mining barge (0 CR): Zero-overheat Twin Particle Mining Beams + 180t hold + 50 Mbit bus.',
   },
   astraea: {
     id: 'astraea', name: 'ESV ASTRAEA', role: 'RING-SURVEYOR', keyHint: '3', costCR: 450, priceCR: 450, length: 24.0, hullCode: 'ESV-02',
@@ -60,7 +60,7 @@ export const PLAYABLE_SHIPS = {
     weaponType: 'phase_laser', weaponName: 'Coherent Phase Laser', weaponLabel: 'Coherent Phase Laser (96 DPS)', weaponDps: 56,
     slingshotBonus: 1.2, scanRadiusMult: 1.65, dataYieldMult: 1.35, thermalShieldMult: 1.2,
     palette: { primary: '#c2c9d1', secondary: '#232830', trim: '#c49344', emissive: '#ffd9a0', plumeIdle: 0x2268d8, plumeFull: 0x72ecff, plumeBoost: 0x98ccff },
-    perkText: '悬挑桁架环科考护卫舰（450 CR）：聚焦高能相位激光 + 65% 脉冲扫描半径与 +35% 科研收益。',
+    perkText: 'Cantilevered-ring survey frigate (450 CR): Coherent Phase Laser + 65% scan radius & +35% survey yield.',
   },
   heliopause: {
     id: 'heliopause', name: 'ESV HELIOPAUSE', role: 'DRONE CARRIER', keyHint: '4', costCR: 1100, priceCR: 1100, length: 34.0, hullCode: 'ESV-03',
@@ -70,7 +70,7 @@ export const PLAYABLE_SHIPS = {
     weaponType: 'heavy_salvo', weaponName: 'Heavy Plasma + Seeker Missiles', weaponLabel: 'Heavy Plasma + Seeker Missiles', weaponDps: 84,
     slingshotBonus: 1.1, scanRadiusMult: 1.25, dataYieldMult: 1.2, thermalShieldMult: 1.85,
     palette: { primary: '#4a525d', secondary: '#20252c', trim: '#cc823a', emissive: '#ffd9a0', plumeIdle: 0x2268d8, plumeFull: 0x72ecff, plumeBoost: 0x9adfff },
-    perkText: '重装六喷口远征母舰（1,100 CR）：重型等离子炮 + 自动制导导弹 + 70 Mbit 五无人机编队。',
+    perkText: 'Heavy 6-nozzle expedition carrier (1,100 CR): Heavy Plasma + Seeker Missiles + 70 Mbit 5-drone wing.',
   },
 };
 

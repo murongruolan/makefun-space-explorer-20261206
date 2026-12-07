@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -25,7 +25,7 @@
   <div id="screen-fade" class="screen-fade"></div>
   <div id="floating-callouts" class="floating-callouts"></div>
   <div id="top-guidance-banner" class="top-guidance-banner hidden"></div>
-  <div id="cutscene-skip-hint" class="cutscene-skip-hint hidden">[长按 SPACE 跳过动画]</div>
+  <div id="cutscene-skip-hint" class="cutscene-skip-hint hidden">HOLD [SPACE] TO SKIP REVEAL</div>
   <div id="observatory-badge" class="observatory-badge hidden">OBSERVATORY FREE-CAM · DRAG MOUSE TO ORBIT · WHEEL ZOOM · [P] RESTORE HUD</div>
   <div id="toast-stack" class="toast-stack"></div>
 
@@ -127,36 +127,36 @@
     <aside id="station-sidebar" class="station-sidebar">
       <div class="station-head">
         <div>
-          <div class="modal-kicker">THE MERIDIAN ARK · 3D HANGAR BAY</div>
-          <h2 class="station-title">空间站港务中枢</h2>
+          <div class="modal-kicker">MERIDIAN ARK · ORBITAL PORT</div>
+          <h2 class="station-title">PORT COMMAND</h2>
         </div>
-        <button id="btn-undock" class="btn-undock">[UNDOCK / 离站]</button>
+        <button id="btn-undock" class="btn-undock">UNDOCK &amp; LAUNCH</button>
       </div>
       <div class="station-wallet-bar">
         <span><b id="st-cr-val" class="accent-gold">160 CR</b></span>
         <span><b id="st-tb-val" class="accent-cyan">240 TB</b></span>
         <span id="st-cargo-val">HOLD 0/48t</span>
       </div>
-      <button id="btn-station-freemode" class="btn-mode-switch">模式：战役开拓 Campaign ⇄ 点击切换「无界自由探索」</button>
+      <button id="btn-station-freemode" class="btn-mode-switch">MODE: CAMPAIGN ⇄ FREE EXPLORE</button>
       <div class="station-tabs station-tabs-5">
-        <button class="st-tab active" data-tab="hangar">舰船</button>
-        <button class="st-tab" data-tab="market">交易</button>
-        <button class="st-tab" data-tab="fitting">装配</button>
-        <button class="st-tab" data-tab="tech">科研</button>
-        <button class="st-tab" data-tab="codex">博物</button>
+        <button class="st-tab active" data-tab="hangar">HANGAR</button>
+        <button class="st-tab" data-tab="market">MARKET</button>
+        <button class="st-tab" data-tab="fitting">FITTING</button>
+        <button class="st-tab" data-tab="tech">TECH</button>
+        <button class="st-tab" data-tab="codex">CODEX</button>
       </div>
       <div id="station-tab-body" class="station-tab-body"></div>
-      <div class="station-hint-foot">拖拽旋转悬空飞船 · 滚轮缩放体验百米机库动态景深 (DOF)</div>
+      <div class="station-hint-foot">DRAG TO ORBIT VESSEL · SCROLL WHEEL FOR HANGAR DOF ZOOM</div>
     </aside>
 
     <!-- 3-Column Circular Ring 3D Fitting Window -->
     <div id="fitting-overlay" class="fitting-overlay hidden">
       <div id="fitting-warehouse-col" class="fitting-col fitting-left">
         <div class="fitting-col-head">
-          <span>空间站无人机仓库 · WAREHOUSE</span>
+          <span>STATION DRONE WAREHOUSE</span>
           <span id="fit-warehouse-count" class="accent-cyan">2 UNITS</span>
         </div>
-        <div class="fitting-subhint">拖拽至中央战术环或点击「装配」安装</div>
+        <div class="fitting-subhint">Drag onto tactical ring or click [EQUIP +] to mount</div>
         <div id="fitting-warehouse-list" class="fitting-drone-list"></div>
       </div>
 
@@ -165,19 +165,19 @@
         <canvas id="fitting-ring-canvas" width="400" height="400"></canvas>
         <div id="fitting-slot-nodes" class="fitting-slot-nodes"></div>
         <div id="fit-ring-bot-pill" class="fit-ring-pill fit-ring-pill-bot">ESV EXCAVATOR · 3 SLOTS</div>
-        <div class="fitting-ring-caption">拖拽装配 / 卸下无人机 · 实时 3D 舰体预览</div>
+        <div class="fitting-ring-caption">DRAG TO EQUIP / UNFIT DRONES · LIVE 3D HULL PREVIEW</div>
       </div>
 
       <div class="fitting-col fitting-right-stats">
         <div class="fitting-top-bar">
           <div class="station-tabs station-tabs-5 fitting-tabs-mirror">
-            <button class="st-tab" data-tab="hangar">舰船</button>
-            <button class="st-tab" data-tab="market">交易</button>
-            <button class="st-tab active" data-tab="fitting">装配</button>
-            <button class="st-tab" data-tab="tech">科研</button>
-            <button class="st-tab" data-tab="codex">博物</button>
+            <button class="st-tab" data-tab="hangar">HANGAR</button>
+            <button class="st-tab" data-tab="market">MARKET</button>
+            <button class="st-tab active" data-tab="fitting">FITTING</button>
+            <button class="st-tab" data-tab="tech">TECH</button>
+            <button class="st-tab" data-tab="codex">CODEX</button>
           </div>
-          <button id="btn-undock-fit" class="btn-undock">[离站]</button>
+          <button id="btn-undock-fit" class="btn-undock">UNDOCK</button>
         </div>
         <div id="fitting-stats-body" class="fitting-stats-body"></div>
       </div>
@@ -188,7 +188,7 @@
     <div class="briefing-dialog">
       <div class="modal-top">
         <div>
-          <div class="modal-kicker">DEEP-SPACE ASTROMETRIC &amp; OPEN-HORIZON COMMAND · V3.2</div>
+          <div class="modal-kicker">DEEP-SPACE ASTROMETRIC &amp; OPEN-HORIZON COMMAND · V3.5</div>
           <h2 class="modal-title">HELIOPAUSE: THE THREE GATES — EXPEDITION BRIEFING</h2>
         </div>
         <button id="btn-close-briefing" class="btn-primary">[SPACE / ENTER / H] ENTER COMMAND</button>
@@ -214,9 +214,9 @@
           <h2 class="modal-title">THREE-SECTOR &amp; UNCHARTED FRONTIER 3D NAV-CHART</h2>
         </div>
         <div class="starchart-controls">
-          <button id="btn-chart-freemode" class="btn-small">模式：战役开拓 ⇄ 自由科考</button>
-          <button id="btn-jump-frontier" class="btn-small gold">★ 跃迁未知深空边疆 (Sector IV+)</button>
-          <button id="btn-close-chart" class="btn-primary">[M / ESC] RETURN</button>
+          <button id="btn-chart-freemode" class="btn-small">CAMPAIGN ⇄ FREE EXPLORE</button>
+          <button id="btn-jump-frontier" class="btn-small gold">★ JUMP FRONTIER (SECTOR IV+)</button>
+          <button id="btn-close-chart" class="btn-primary">[M / ESC] CLOSE</button>
         </div>
       </div>
       <canvas id="starchart-canvas" width="1180" height="650"></canvas>
