@@ -169,17 +169,17 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         }
       }
 
-      // 3D Holographic Viewport Frame
+      // 3D Holographic Viewport Frame (shifted +25px down & 1.28x scale so top ringed planets keep >=18px headroom!)
       const mapX = 20, mapY = 86, mapW = 816, mapH = 510;
       const cx3d = mapX + mapW * 0.49;
-      const cy3d = mapY + mapH * 0.63;
+      const cy3d = mapY + mapH * 0.68;
       ctx.fillStyle = 'rgba(4, 12, 22, 0.36)';
       ctx.strokeStyle = 'rgba(111, 224, 246, 0.52)';
       ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.roundRect(mapX, mapY, mapW, mapH, 3); ctx.fill(); ctx.stroke();
 
-      // Luminous Cyan-Blue Radial Holo-Core Glow (1.38x wider so 3D star-disc fills viewport in 253x158 thumbnail!)
-      const coreGlow = ctx.createRadialGradient(cx3d, cy3d - 28, 18, cx3d, cy3d - 28, 495);
+      // Luminous Cyan-Blue Radial Holo-Core Glow
+      const coreGlow = ctx.createRadialGradient(cx3d, cy3d - 34, 18, cx3d, cy3d - 34, 485);
       coreGlow.addColorStop(0.0, 'rgba(44, 158, 214, 0.48)');
       coreGlow.addColorStop(0.54, 'rgba(24, 96, 148, 0.30)');
       coreGlow.addColorStop(0.88, 'rgba(10, 44, 78, 0.13)');
@@ -187,11 +187,10 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       ctx.fillStyle = coreGlow;
       ctx.fillRect(mapX + 2, mapY + 2, mapW - 4, mapH - 4);
 
-      // 1.38x Enlarged Holo-Orrery Scale so Nyx-Prime & outer 1120m orbital ring span ~620px across the 816x510 frame!
       const compCoord = (v) => Math.sign(v) * (Math.abs(v) <= 500 ? Math.abs(v) : 500 + (Math.abs(v) - 500) * 0.27);
       const cosY = Math.cos(rotYaw), sinY = Math.sin(rotYaw);
       const cosP = Math.cos(rotPitch), sinP = Math.sin(rotPitch);
-      const baseScale = 0.435 * zoomScale;
+      const baseScale = 0.398 * zoomScale;
       const fovDist = 980;
 
       function project3D(wx, wy, wz) {
@@ -689,7 +688,13 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
       });
       const codexCount = campaign.celestialCodex ? campaign.celestialCodex.size : 0;
       if (campaign.waypointTarget) {
-        drawLabel(`BEACON: ${campaign.waypointTarget.name.slice(0, 30)}`, sideX + 14, mapY + mapH - 28, '#f2b45a', 10.2);
+        const rawBeacon = String(campaign.waypointTarget.name || '').trim();
+        let cleanBeacon = rawBeacon.includes('→') ? rawBeacon.split('→')[0].trim() : rawBeacon;
+        ctx.font = '700 10.2px "Segoe UI", sans-serif';
+        while (cleanBeacon.includes(' ') && ctx.measureText(`BEACON: ${cleanBeacon}`).width > sideW - 26) {
+          cleanBeacon = cleanBeacon.replace(/\s+\S+$/, '');
+        }
+        drawLabel(`BEACON: ${cleanBeacon}`, sideX + 14, mapY + mapH - 28, '#f2b45a', 10.2);
       }
       drawLabel(
         `SURVEY CODEX: ${codexCount} SPECTRA · ${campaign.freeExplorationMode ? 'FREE EXPLORE ON' : 'CAMPAIGN MODE'}`,

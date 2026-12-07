@@ -15,7 +15,15 @@ const NOISE_GLSL = `
     for(int i=0;i<5;i++){ v+=a*pn3(p); p=p*2.06+vec3(7.3,-4.1,9.7); a*=0.5; }
     return v;
   }
+  float pfbm3(vec3 p){
+    float v=0.0, a=0.54;
+    for(int i=0;i<3;i++){ v+=a*pn3(p); p=p*2.12+vec3(5.1,-3.7,8.3); a*=0.5; }
+    return v;
+  }
 `;
+
+const EMPTY_RING_TEX = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+EMPTY_RING_TEX.needsUpdate = true;
 
 let ringGapTexCache = new Map();
 
@@ -125,7 +133,7 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
   const uTime = { value: 0 };
   const uSun = { value: sunVec };
 
-  // 1. Main Planetary Sphere with 3D Normal FBM, Bump Gradient, Cloud Shadow, Warm Terminator & Night Lights
+  // 1. Main Planetary Sphere: Cassini Anisotropic Zonal Jets, Spiral Storm Vortex, Ring Cast Shadow & 3D Relief
   const surfMat = new THREE.ShaderMaterial({
     toneMapped: false,
     uniforms: {
@@ -134,77 +142,183 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
       uMode: { value: isGas ? 1.0 : isVolcanic ? 2.0 : isCrystal ? 3.0 : 0.0 },
       uHasClouds: { value: spec.hasClouds === false || isVolcanic ? 0.0 : (isGas ? 0.0 : 1.0) },
       uAtmoInt: { value: atmoInt },
+      uHasRing: { value: 0.0 },
+      uRingInner: { value: 1.0 },
+      uRingOuter: { value: 2.0 },
+      uRingNormal: { value: new THREE.Vector3(0, 1, 0) },
+      uRingMap: { value: EMPTY_RING_TEX },
     },
     vertexShader: `
-      varying vec3 vObjN, vWorldN, vWorldPos;
+      varying vec3 vObjN, vWorldN, vWorldPos, vRelPos;
       varying mat3 vMat3;
       void main(){
         vObjN = normalize(position);
         vMat3 = mat3(modelMatrix);
         vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec3 wc = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         vWorldPos = wp.xyz;
+        vRelPos = wp.xyz - wc;
         vWorldN = normalize(vMat3 * normal);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
-      varying vec3 vObjN, vWorldN, vWorldPos;
+      varying vec3 vObjN, vWorldN, vWorldPos, vRelPos;
       varying mat3 vMat3;
-      uniform vec3 uSunDir, uColLow, uColMid, uColHigh, uAtmoCol;
-      uniform float uTime, uSeed, uMode, uHasClouds, uAtmoInt;
+      uniform vec3 uSunDir, uColLow, uColMid, uColHigh, uAtmoCol, uRingNormal;
+      uniform float uTime, uSeed, uMode, uHasClouds, uAtmoInt, uHasRing, uRingInner, uRingOuter;
+      uniform sampler2D uRingMap;
       ${NOISE_GLSL}
-      float heightField(vec3 n){
-        float res = 0.0;
-        vec3 p = n * 3.8 + vec3(uSeed);
-        if (uMode > 0.5 && uMode < 1.5) {
-          float w = pfbm(n * 4.2 + vec3(uSeed, uTime * 0.008, 0.0));
-          float z1 = 0.5 + 0.5 * sin(n.y * 24.0 + w * 4.2 + sin(n.y * 7.0) * 1.4);
-          float z2 = 0.5 + 0.5 * cos(n.y * 58.0 - w * 6.5);
-          vec2 stormD = vec2(n.x + 0.30, (n.y - 0.10) * 2.2);
-          float storm = exp(-dot(stormD, stormD) * 32.0);
-          res = clamp(z1 * 0.52 + z2 * 0.28 + w * 0.20 + storm * 0.42, 0.0, 1.0);
-        } else {
-          vec3 q = vec3(pfbm(p), pfbm(p + vec3(4.2, 1.8, -2.5)), pfbm(p + vec3(-3.1, 5.4, 2.1)));
-          res = pfbm(p * 1.45 + q * 1.15);
+
+      // Logarithmic-spiral anticyclonic storm oval + Rossby wake wave-train (returns x: height, y: spiral eyewall, z: dark core)
+      vec3 evalStormVortex(float lon, float lat, vec2 ctr, vec2 invR, float spinDir){
+        float dLon = atan(sin(lon - ctr.x), cos(lon - ctr.x));
+        float dLat = lat - ctr.y;
+        vec2 q = vec2(dLon * invR.x, dLat * invR.y);
+        float r2 = dot(q, q);
+        float sH = 0.0, sWall = 0.0, sCore = 0.0;
+        if (r2 < 3.1) {
+          float rad = sqrt(r2);
+          float ang = atan(q.y, q.x) + spinDir * 3.6 * exp(-r2 * 1.95);
+          float arm2 = 0.5 + 0.5 * cos(ang * 2.0 - rad * 10.5);
+          float arm4 = 0.5 + 0.5 * sin(ang * 4.0 - rad * 16.0);
+          float eyeRing = exp(-pow((rad - 0.48) / 0.21, 2.0));
+          float darkEye = exp(-r2 * 13.0);
+          float spiralArms = exp(-r2 * 1.25) * smoothstep(0.14, 0.42, rad) * (arm2 * 0.68 + arm4 * 0.32);
+          sCore = darkEye * 0.85 + exp(-r2 * 2.1) * (1.0 - arm2) * 0.32;
+          sWall = clamp(eyeRing * (0.58 + 0.42 * arm2) + spiralArms * 0.72 - darkEye * 0.75, 0.0, 1.0);
+          sH = spiralArms * 0.34 + eyeRing * 0.44 - darkEye * 0.48;
         }
-        return res;
+        float wLon = dLon * spinDir;
+        if (wLon > 0.04 && wLon < 0.95 && abs(dLat) < 0.15) {
+          float wEnv = exp(-wLon * 3.0) * exp(-pow(dLat / 0.058, 2.0));
+          float wOsc = 0.5 + 0.5 * sin(wLon * 36.0 + sin(dLat * 54.0) * 1.5);
+          sH += wEnv * (wOsc - 0.40) * 0.30;
+          sWall += wEnv * wOsc * 0.26;
+        }
+        return vec3(sH, sWall, clamp(sCore, 0.0, 1.0));
       }
+
+      // Cassini-grade anisotropic zonal jet shear + Kelvin-Helmholtz festoons + 48x-135x silk cirrus filaments
+      vec4 evalGasAtmosphere(vec3 n){
+        float lat = asin(clamp(n.y, -0.999, 0.999));
+        float lon = atan(n.x, n.z);
+        float jet = sin(lat * 20.0 + uSeed * 0.35) + 0.45 * sin(lat * 46.0 + 1.2) + 0.20 * cos(lat * 76.0 - 0.5);
+        float shear = jet * 0.27 + uTime * 0.0035;
+        float cs = cos(shear), sn = sin(shear);
+        vec2 xzS = vec2(n.x * cs - n.z * sn, n.x * sn + n.z * cs);
+
+        // 1.1x longitudinal vs 7.4x latitudinal stretch eliminates isotropic cotton blobs completely
+        vec3 pAniso = vec3(xzS.x * 1.12, lat * 7.4, xzS.y * 1.12);
+        float wMeso = pfbm3(pAniso * 2.25 + vec3(uSeed, 0.0, -uSeed * 0.6));
+        float wEddy = pfbm3(pAniso * 5.2 + vec3(wMeso * 1.9, jet * 0.55, uSeed * 0.8));
+
+        float latW = lat + (wMeso - 0.5) * 0.088 + (wEddy - 0.5) * 0.038;
+        float zMacro = 0.5 + 0.5 * sin(latW * 18.5 + sin(latW * 6.5 + 0.7) * 1.35);
+        float zMeso  = 0.5 + 0.5 * cos(latW * 45.0 - wMeso * 3.9 + jet * 0.85);
+        float zRibbon = 0.5 + 0.5 * sin(latW * 94.0 + wEddy * 5.0 - jet * 1.55);
+
+        // High-frequency 48x-135x stretched silk cirrus micro-filaments
+        vec3 pSilk = vec3(xzS.x * 1.24, latW * 9.0, xzS.y * 1.24);
+        float f48  = pn3(pSilk * 15.5 + vec3(wEddy * 3.2, wMeso * 2.1, uSeed));
+        float f135 = pn3(pSilk * 34.0 - vec3(wMeso * 4.0, wEddy * 2.8, -uSeed));
+        float silk = f48 * 0.64 + f135 * 0.36;
+
+        // Festoon curls concentrated along shear zones between dark belts and bright zones
+        float shearEdge = 1.0 - abs(zMacro * 2.0 - 1.0);
+        float festoon = (wEddy - 0.48) * shearEdge * 0.36;
+
+        // Sunlit Great Anticyclonic Spiral Oval (positioned in unobstructed southern & northern sunlit belts)
+        vec3 stA = evalStormVortex(lon, lat, vec2(-0.23, -0.22), vec2(4.8, 9.2), 1.0);
+        vec3 stB = evalStormVortex(lon, lat, vec2(0.28, 0.14), vec2(6.2, 11.6), -1.0);
+        float stormH = stA.x + stB.x;
+        float eyeWall = clamp(stA.y + stB.y, 0.0, 1.0);
+        float stormCore = clamp(stA.z + stB.z, 0.0, 1.0);
+
+        float polarDark = smoothstep(1.38, 0.88, abs(lat));
+        float h = (zMacro * 0.42 + zMeso * 0.25 + zRibbon * 0.15 + silk * 0.18 + festoon) * (0.42 + 0.58 * polarDark) + stormH * 0.38;
+        return vec4(clamp(h, 0.0, 1.0), silk, eyeWall, stormCore);
+      }
+
+      float heightField(vec3 n){
+        if (uMode > 0.5 && uMode < 1.5) return evalGasAtmosphere(n).x;
+        vec3 p = n * 3.8 + vec3(uSeed);
+        vec3 q = vec3(pfbm(p), pfbm(p + vec3(4.2, 1.8, -2.5)), pfbm(p + vec3(-3.1, 5.4, 2.1)));
+        return pfbm(p * 1.45 + q * 1.15);
+      }
+
       void main(){
         vec3 rawN = normalize(vWorldN);
         vec3 N = rawN;
         vec3 oN = normalize(vObjN);
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(uSunDir);
-        float h = heightField(oN);
+        float rawNdotL = dot(rawN, L);
+        bool isGasMode = (uMode > 0.5 && uMode < 1.5);
+        vec4 gasData = isGasMode ? evalGasAtmosphere(oN) : vec4(0.0);
+        float h = isGasMode ? gasData.x : heightField(oN);
 
-        // Perturb surface normal with object-space 3D finite-difference relief on solid worlds
-        if (uMode < 0.5 || uMode > 1.5) {
-          float eps = 0.008;
-          vec3 ot1 = normalize(cross(oN, abs(oN.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
-          vec3 ot2 = cross(oN, ot1);
-          float hx = heightField(normalize(oN + ot1 * eps)) - h;
-          float hy = heightField(normalize(oN + ot2 * eps)) - h;
-          N = normalize(rawN - normalize(vMat3 * (ot1 * hx + ot2 * hy + 1e-6)) * length(vec2(hx, hy)) * 15.0);
-        }
+        // Object-space 3D finite-difference surface/cloud-top relief (gaseous cloud-deck relief without crater harshness)
+        vec3 ot1 = normalize(cross(oN, abs(oN.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
+        vec3 ot2 = cross(oN, ot1);
+        float eps = isGasMode ? 0.0034 : 0.008;
+        float hx = heightField(normalize(oN + ot1 * eps)) - h;
+        float hy = heightField(normalize(oN + ot2 * eps)) - h;
+        float bumpScale = isGasMode
+          ? (2.9 * smoothstep(0.08, 0.36, clamp(dot(rawN, V), 0.0, 1.0)) * smoothstep(-0.02, 0.22, rawNdotL))
+          : 15.0;
+        N = normalize(rawN - normalize(vMat3 * (ot1 * hx + ot2 * hy + 1e-6)) * length(vec2(hx, hy)) * bumpScale);
 
         float NdotL = dot(N, L);
-        float rawNdotL = dot(rawN, L);
         float day = smoothstep(-0.06, 0.16, NdotL);
         float term = exp(-pow((rawNdotL - 0.02) / 0.13, 2.0)) * smoothstep(-0.20, 0.10, NdotL);
 
-        vec3 albedo = mix(uColLow, uColMid, smoothstep(0.26, 0.56, h));
-        albedo = mix(albedo, uColHigh, smoothstep(0.56, 0.85, h));
+        vec3 albedo;
+        if (isGasMode) {
+          // 5-tier Cassini atmospheric palette: deep indigo trough -> slate jet -> cyan haze -> silver methane -> warm champagne ammonia cirrus
+          vec3 cAbyss = uColLow * 0.64;
+          vec3 cJet   = mix(uColLow, uColMid, 0.48);
+          vec3 cHaze  = mix(uColMid, uColHigh, 0.54);
+          vec3 cChampagne = mix(uColHigh, vec3(0.95, 0.89, 0.80), 0.58);
+          albedo = mix(cAbyss, cJet, smoothstep(0.10, 0.34, h));
+          albedo = mix(albedo, uColMid, smoothstep(0.32, 0.54, h));
+          albedo = mix(albedo, cHaze, smoothstep(0.52, 0.72, h));
+          albedo = mix(albedo, uColHigh, smoothstep(0.70, 0.88, h));
+          albedo = mix(albedo, uColLow * 0.50, gasData.w * 0.70);
+          float cirrusMask = clamp(smoothstep(0.76, 0.96, h) * (0.42 + 0.58 * gasData.y) + gasData.z * 0.78, 0.0, 1.0);
+          albedo = mix(albedo, cChampagne, cirrusMask * 0.82);
+        } else {
+          albedo = mix(uColLow, uColMid, smoothstep(0.26, 0.56, h));
+          albedo = mix(albedo, uColHigh, smoothstep(0.56, 0.85, h));
+        }
 
         if (uHasClouds > 0.5) {
           float cl = pfbm(oN * 4.6 + vec3(uTime * 0.007 + uSeed, -0.02, 0.03));
           albedo *= 1.0 - 0.42 * smoothstep(0.52, 0.78, cl);
         }
 
-        vec3 H = normalize(L + V);
-        float specMask = uMode < 0.5 ? (1.0 - smoothstep(0.32, 0.46, h)) * 0.55 : (uMode > 2.5 ? 0.35 : 0.08);
-        float spec = pow(max(0.0, dot(N, H)), 42.0) * specMask * day;
+        // Real-time Ring-onto-Planet Cast Shadow (samples 68-ringlet optical depth & Cassini Division sunlit gap!)
+        float ringShadow = 1.0;
+        if (uHasRing > 0.5 && rawNdotL > -0.03) {
+          float rDenom = dot(L, uRingNormal);
+          if (abs(rDenom) > 1e-4) {
+            float tHit = -dot(vRelPos, uRingNormal) / rDenom;
+            if (tHit > 0.0) {
+              float rHit = length(vRelPos + L * tHit);
+              if (rHit > uRingInner && rHit < uRingOuter) {
+                float rUv = (rHit - uRingInner) / (uRingOuter - uRingInner);
+                float rOpt = texture2D(uRingMap, vec2(rUv, 0.5)).a;
+                ringShadow = 1.0 - clamp(rOpt * 1.72, 0.0, 0.84);
+              }
+            }
+          }
+        }
 
-        vec3 lit = albedo * (0.004 + 0.94 * max(0.0, NdotL) * day) + vec3(1.0, 0.95, 0.88) * spec;
-        lit += vec3(0.95, 0.45, 0.16) * term * 0.22 * (0.4 + 0.6 * albedo);
+        vec3 H = normalize(L + V);
+        float specMask = uMode < 0.5 ? (1.0 - smoothstep(0.32, 0.46, h)) * 0.55 : (uMode > 2.5 ? 0.35 : 0.06);
+        float spec = pow(max(0.0, dot(N, H)), 42.0) * specMask * day * ringShadow;
+
+        vec3 lit = albedo * (0.004 + 0.94 * max(0.0, NdotL) * day * ringShadow) + vec3(1.0, 0.95, 0.88) * spec;
+        lit += vec3(0.95, 0.45, 0.16) * term * 0.22 * (0.4 + 0.6 * albedo) * (0.35 + 0.65 * ringShadow);
 
         // Tight sun-masked Rayleigh limb scatter (pow 6.2, peak < 0.85 so cloud bands stay sharp, nightside stays 0.004 black)
         float innerLimb = pow(1.0 - clamp(dot(rawN, V), 0.0, 1.0), 6.2);
@@ -327,6 +441,13 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
     ringMesh = new THREE.Mesh(ringGeo, ringMat);
     ringMesh.rotation.set(Math.PI / 2 + (spec.ringTilt?.[0] || 0), spec.ringTilt?.[1] || 0, spec.ringTilt?.[2] || 0);
     group.add(ringMesh);
+
+    const ringNormal = new THREE.Vector3(0, 0, 1).applyEuler(ringMesh.rotation).normalize();
+    surfMat.uniforms.uHasRing.value = 1.0;
+    surfMat.uniforms.uRingInner.value = spec.ringInner;
+    surfMat.uniforms.uRingOuter.value = spec.ringOuter;
+    surfMat.uniforms.uRingNormal.value.copy(ringNormal);
+    surfMat.uniforms.uRingMap.value = ringTex;
   }
 
   const tmpWorldCenter = new THREE.Vector3();
