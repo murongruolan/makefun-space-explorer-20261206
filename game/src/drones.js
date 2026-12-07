@@ -508,7 +508,7 @@ export function createAutonomousDroneBay(worldScene) {
             } else hideUnitBeams(u);
           } else {
             hideUnitBeams(u);
-            u.mesh.rotation.set(0, -baseOrbitAng, 0.20 * Math.sin(elapsed * 2.4 + i));
+            u.mesh.rotation.set(0, Math.PI - baseOrbitAng, 0.20 * Math.sin(elapsed * 2.4 + i));
           }
           continue;
         }
@@ -551,7 +551,7 @@ export function createAutonomousDroneBay(worldScene) {
             );
             u.pos.lerp(guardPos, Math.min(1, dt * 5.2));
             u.mesh.position.copy(u.pos);
-            u.mesh.rotation.set(0, -baseOrbitAng, 0.22 * Math.sin(elapsed * 2.6 + i));
+            u.mesh.rotation.set(0, Math.PI - baseOrbitAng, 0.22 * Math.sin(elapsed * 2.6 + i));
           }
           continue;
         }
@@ -620,7 +620,7 @@ export function createAutonomousDroneBay(worldScene) {
                 shipPos.z + Math.sin(lapA) * baseEscortR
               );
               u.mesh.position.copy(u.pos);
-              u.mesh.rotation.set(0, -lapA, 0.24);
+              u.mesh.rotation.set(0, Math.PI - lapA, 0.24);
 
               if (u.unloadLapAng >= Math.PI * 2) {
                 const unloaded = campaign.addOreToCargo(u.carriedOreId || 'cryo_ore', u.carriedTons);
@@ -650,7 +650,7 @@ export function createAutonomousDroneBay(worldScene) {
             );
             u.pos.lerp(idlePos, Math.min(1, dt * 5.0));
             u.mesh.position.copy(u.pos);
-            u.mesh.rotation.set(0, -baseOrbitAng, 0.2 * Math.sin(elapsed * 2.2 + i));
+            u.mesh.rotation.set(0, Math.PI - baseOrbitAng, 0.2 * Math.sin(elapsed * 2.2 + i));
           }
         }
       }

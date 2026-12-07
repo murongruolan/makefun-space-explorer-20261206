@@ -169,33 +169,33 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
       uniform sampler2D uRingMap;
       ${NOISE_GLSL}
 
-      // Logarithmic-spiral anticyclonic storm oval + Rossby wake wave-train (returns x: height, y: spiral eyewall, z: dark core)
+      // Logarithmic-spiral anticyclonic storm oval + Rossby wake wave-train (warm convective core, zero black ink holes!)
       vec3 evalStormVortex(float lon, float lat, vec2 ctr, vec2 invR, float spinDir){
         float dLon = atan(sin(lon - ctr.x), cos(lon - ctr.x));
         float dLat = lat - ctr.y;
         vec2 q = vec2(dLon * invR.x, dLat * invR.y);
         float r2 = dot(q, q);
-        float sH = 0.0, sWall = 0.0, sCore = 0.0;
+        float sH = 0.0, sWall = 0.0, sAmberCore = 0.0;
         if (r2 < 3.1) {
           float rad = sqrt(r2);
           float ang = atan(q.y, q.x) + spinDir * 3.6 * exp(-r2 * 1.95);
           float arm2 = 0.5 + 0.5 * cos(ang * 2.0 - rad * 10.5);
           float arm4 = 0.5 + 0.5 * sin(ang * 4.0 - rad * 16.0);
-          float eyeRing = exp(-pow((rad - 0.48) / 0.21, 2.0));
-          float darkEye = exp(-r2 * 13.0);
-          float spiralArms = exp(-r2 * 1.25) * smoothstep(0.14, 0.42, rad) * (arm2 * 0.68 + arm4 * 0.32);
-          sCore = darkEye * 0.85 + exp(-r2 * 2.1) * (1.0 - arm2) * 0.32;
-          sWall = clamp(eyeRing * (0.58 + 0.42 * arm2) + spiralArms * 0.72 - darkEye * 0.75, 0.0, 1.0);
-          sH = spiralArms * 0.34 + eyeRing * 0.44 - darkEye * 0.48;
+          float eyeRing = exp(-pow((rad - 0.48) / 0.22, 2.0));
+          float innerEye = exp(-r2 * 11.5);
+          float spiralArms = exp(-r2 * 1.25) * smoothstep(0.12, 0.42, rad) * (arm2 * 0.68 + arm4 * 0.32);
+          sAmberCore = clamp(innerEye * 0.92 + exp(-r2 * 2.2) * (1.0 - arm2) * 0.30, 0.0, 1.0);
+          sWall = clamp(eyeRing * (0.62 + 0.38 * arm2) + spiralArms * 0.74, 0.0, 1.0);
+          sH = spiralArms * 0.32 + eyeRing * 0.38 - innerEye * 0.16;
         }
         float wLon = dLon * spinDir;
         if (wLon > 0.04 && wLon < 0.95 && abs(dLat) < 0.15) {
           float wEnv = exp(-wLon * 3.0) * exp(-pow(dLat / 0.058, 2.0));
           float wOsc = 0.5 + 0.5 * sin(wLon * 36.0 + sin(dLat * 54.0) * 1.5);
-          sH += wEnv * (wOsc - 0.40) * 0.30;
+          sH += wEnv * (wOsc - 0.35) * 0.28;
           sWall += wEnv * wOsc * 0.26;
         }
-        return vec3(sH, sWall, clamp(sCore, 0.0, 1.0));
+        return vec3(sH, sWall, sAmberCore);
       }
 
       // Cassini-grade anisotropic zonal jet shear + Kelvin-Helmholtz festoons + 48x-135x silk cirrus filaments
@@ -227,16 +227,16 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         float shearEdge = 1.0 - abs(zMacro * 2.0 - 1.0);
         float festoon = (wEddy - 0.48) * shearEdge * 0.36;
 
-        // Sunlit Great Anticyclonic Spiral Oval (positioned in unobstructed southern & northern sunlit belts)
-        vec3 stA = evalStormVortex(lon, lat, vec2(-0.23, -0.22), vec2(4.8, 9.2), 1.0);
-        vec3 stB = evalStormVortex(lon, lat, vec2(0.28, 0.14), vec2(6.2, 11.6), -1.0);
-        float stormH = stA.x + stB.x;
-        float eyeWall = clamp(stA.y + stB.y, 0.0, 1.0);
-        float stormCore = clamp(stA.z + stB.z, 0.0, 1.0);
+        // Primary Great Anticyclonic Spiral Oval + gentle northern convective plume eddy (away from dark terminator pit!)
+        vec3 stA = evalStormVortex(lon, lat, vec2(-0.24, -0.22), vec2(4.7, 9.0), 1.0);
+        vec3 stB = evalStormVortex(lon, lat, vec2(0.46, 0.17), vec2(6.6, 12.2), -1.0);
+        float stormH = stA.x + stB.x * 0.65;
+        float eyeWall = clamp(stA.y + stB.y * 0.75, 0.0, 1.0);
+        float amberCore = clamp(stA.z + stB.z * 0.45, 0.0, 1.0);
 
-        float polarDark = smoothstep(1.38, 0.88, abs(lat));
-        float h = (zMacro * 0.42 + zMeso * 0.25 + zRibbon * 0.15 + silk * 0.18 + festoon) * (0.42 + 0.58 * polarDark) + stormH * 0.38;
-        return vec4(clamp(h, 0.0, 1.0), silk, eyeWall, stormCore);
+        float polarDark = smoothstep(1.42, 0.86, abs(lat));
+        float h = (zMacro * 0.42 + zMeso * 0.25 + zRibbon * 0.15 + silk * 0.18 + festoon) * (0.46 + 0.54 * polarDark) + stormH * 0.34;
+        return vec4(clamp(h, 0.12, 1.0), silk, eyeWall, amberCore);
       }
 
       float heightField(vec3 n){
@@ -264,7 +264,7 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
         float hx = heightField(normalize(oN + ot1 * eps)) - h;
         float hy = heightField(normalize(oN + ot2 * eps)) - h;
         float bumpScale = isGasMode
-          ? (2.9 * smoothstep(0.08, 0.36, clamp(dot(rawN, V), 0.0, 1.0)) * smoothstep(-0.02, 0.22, rawNdotL))
+          ? (2.4 * smoothstep(0.08, 0.36, clamp(dot(rawN, V), 0.0, 1.0)) * smoothstep(0.06, 0.34, rawNdotL))
           : 15.0;
         N = normalize(rawN - normalize(vMat3 * (ot1 * hx + ot2 * hy + 1e-6)) * length(vec2(hx, hy)) * bumpScale);
 
@@ -274,18 +274,28 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
 
         vec3 albedo;
         if (isGasMode) {
-          // 5-tier Cassini atmospheric palette: deep indigo trough -> slate jet -> cyan haze -> silver methane -> warm champagne ammonia cirrus
-          vec3 cAbyss = uColLow * 0.64;
-          vec3 cJet   = mix(uColLow, uColMid, 0.48);
-          vec3 cHaze  = mix(uColMid, uColHigh, 0.54);
-          vec3 cChampagne = mix(uColHigh, vec3(0.95, 0.89, 0.80), 0.58);
-          albedo = mix(cAbyss, cJet, smoothstep(0.10, 0.34, h));
-          albedo = mix(albedo, uColMid, smoothstep(0.32, 0.54, h));
-          albedo = mix(albedo, cHaze, smoothstep(0.52, 0.72, h));
-          albedo = mix(albedo, uColHigh, smoothstep(0.70, 0.88, h));
-          albedo = mix(albedo, uColLow * 0.50, gasData.w * 0.70);
-          float cirrusMask = clamp(smoothstep(0.76, 0.96, h) * (0.42 + 0.58 * gasData.y) + gasData.z * 0.78, 0.0, 1.0);
-          albedo = mix(albedo, cChampagne, cirrusMask * 0.82);
+          // Cassini Saturnian warm-cool contrast: deep Prussian blue-teal polar jets + warm ochre-amber & champagne-ivory ammonia bands!
+          float latBand = asin(clamp(oN.y, -0.999, 0.999));
+          float eqWarmth = exp(-pow(latBand * 1.95, 2.0));
+          float altWarmBand = (0.5 + 0.5 * cos(latBand * 12.5 + 0.35)) * smoothstep(1.18, 0.35, abs(latBand));
+          float warmMix = clamp(eqWarmth * 0.62 + altWarmBand * 0.48, 0.0, 0.92);
+
+          vec3 cDeepBlue  = uColLow * 0.78;
+          vec3 cCoolJet   = mix(uColLow, uColMid, 0.52);
+          vec3 cOchreBelt = mix(uColMid, vec3(0.76, 0.55, 0.33), 0.56 + 0.18 * eqWarmth);
+          vec3 cWarmCream = mix(uColHigh, vec3(0.95, 0.85, 0.67), 0.66);
+          vec3 cIvorySilk = mix(uColHigh, vec3(0.99, 0.94, 0.83), 0.74);
+
+          albedo = mix(cDeepBlue, cCoolJet, smoothstep(0.12, 0.36, h));
+          albedo = mix(albedo, mix(uColMid, cOchreBelt, warmMix), smoothstep(0.32, 0.56, h));
+          albedo = mix(albedo, mix(mix(uColMid, uColHigh, 0.55), cWarmCream, warmMix * 0.85), smoothstep(0.52, 0.75, h));
+          albedo = mix(albedo, mix(uColHigh, cIvorySilk, 0.55 + 0.38 * warmMix), smoothstep(0.72, 0.90, h));
+
+          // Warm copper-ochre storm eye + bright champagne-ivory spiral eyewall arms (zero dark ink pits!)
+          vec3 cStormEye = mix(cCoolJet * 1.05, vec3(0.72, 0.46, 0.25), 0.62);
+          albedo = mix(albedo, cStormEye, gasData.w * 0.58);
+          float cirrusMask = clamp(smoothstep(0.74, 0.96, h) * (0.44 + 0.56 * gasData.y) + gasData.z * 0.82, 0.0, 1.0);
+          albedo = mix(albedo, cIvorySilk, cirrusMask * 0.84);
         } else {
           albedo = mix(uColLow, uColMid, smoothstep(0.26, 0.56, h));
           albedo = mix(albedo, uColHigh, smoothstep(0.56, 0.85, h));
@@ -434,8 +444,8 @@ export function createRealisticPlanetAssembly(spec, sunDir, seed = 101) {
           vec3 L = normalize(uSunDir);
           float along = dot(rel, L);
           float perp = length(rel - L * along);
-          float shadow = along < 0.0 ? mix(0.015, 1.0, smoothstep(uPlanetRadius * 0.975, uPlanetRadius * 1.028, perp)) : 1.0;
-          gl_FragColor = vec4(tex.rgb * 0.94 * shadow, tex.a);
+          float shadow = along < 0.0 ? mix(0.002, 1.0, smoothstep(uPlanetRadius * 0.992, uPlanetRadius * 1.032, perp)) : 1.0;
+          gl_FragColor = vec4(tex.rgb * 1.02 * shadow, tex.a);
         }`,
     });
     ringMesh = new THREE.Mesh(ringGeo, ringMat);

@@ -385,5 +385,40 @@ export function applyDeterministicShotStaging(shotName, api) {
     return true;
   }
 
+  // --- Official Competition Shot 4 (v3.7): 3D Planetary Surface Expedition (6x6 ESV MULE-9 + .glb Mothership + Sky Ringed Giant!) ---
+  if (shotName === 'surface' || shotName === 'landing') {
+    ['ramscoop', 'slingshot_nav', 'drone_overclock'].forEach((u) => campaign.upgrades.add(u));
+    campaign.ownedShips.add('astraea');
+    api.selectShip('astraea');
+    api.loadSector(0);
+    api.setCockpit?.(false);
+
+    campaign.elapsedSeconds = 612;
+    ['site_kaelen_iv', 'site_vesper_moon', 'sat_cryo_01', 'site_gate_alpha', 'site_nyx_prime', 'site_dyson_relay_ring'].forEach((id) => campaign.discoveredSiteIds.add(id));
+    recordDiscovery(campaign, 'surf_geyser_01', '[SURFACE] Cryo-Deuterium Thermal Geyser', 'Extracted +32 D₂ fuel & subglacial ice core', 240, true);
+    recordDiscovery(campaign, 'surf_outcrop_01', '[SURFACE] Subglacial Crystal Vein Outcrop', 'Drilled +16t Amethyst-Cryo lattice core', 260, true);
+    recordDiscovery(campaign, 'surf_spire_01', '[SURFACE] Precursor Surface Obelisk Spire', 'Core-drilling ancient harmonic glyph spire', 280, true);
+
+    const rt = api.getSectorRuntime();
+    if (rt.planets[1]) api.freeExplore?.performSpectralSurvey({ kind: 'planet', data: rt.planets[1].data, pos: rt.planets[1].root.position }, 0);
+    if (rt.planets[0]) api.freeExplore?.performSpectralSurvey({ kind: 'planet', data: rt.planets[0].data, pos: rt.planets[0].root.position }, 0);
+    callouts?.clear();
+    document.getElementById('toast-stack')?.replaceChildren();
+
+    campaign.surveyDataTB = 2960;
+    campaign.creditsCR = 1280;
+    campaign.fuel = 132;
+    campaign.cargoHold.cryo_ore = 30;
+
+    const vesperData = rt.planets[1]?.data || { id: 'site_vesper_moon', name: 'Vesper Cryo-Ridge', radius: 145, position: [-650, -36, 155] };
+    api.planetaryLanding?.enterSurface({ ...vesperData, name: 'Vesper Cryo-Ridge' });
+    api.planetaryLanding?.stageShowcaseShot();
+    input.lmbHeld = true;
+    for (let i = 0; i < 18; i++) stepSim(1 / 30);
+    callouts?.spawn(new THREE.Vector3(8.2, 13.5, -31.5), '+280 TB · PRECURSOR SURFACE SPIRE CORE', 'gold');
+    stepSim(1 / 60);
+    return true;
+  }
+
   return false;
 }

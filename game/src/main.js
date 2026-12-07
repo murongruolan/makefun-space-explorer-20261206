@@ -14,9 +14,10 @@ import {
   loadAllModelsForShotMode,
 } from './modelRegistry.js';
 import { parseBinaryGlbBuffer } from './render/glbLoader.js';
-import { buildAstralConduitStargate, createWarpJumpTunnel } from './stargate.js';
-import { createFreeExplorationController, generateUnchartedFrontierSector } from './gameplay/freeExploration.js';
 import { createSciFiAudioEngine } from './audio.js';
+import { createFreeExplorationController, generateUnchartedFrontierSector } from './gameplay/freeExploration.js';
+import { evaluateRidgedGlacierTerrain, createPlanetaryLandingController } from './gameplay/planetaryLanding.js';
+import { buildAstralConduitStargate, createWarpJumpTunnel } from './stargate.js';
 import { createTacticalStarChartController } from './sectorMap.js';
 import { generateStarSectorLayout } from './sectorGen.js';
 import { createTacticalCompassRig } from './render/tacticalCompass.js';
@@ -302,8 +303,10 @@ function triggerStationUndockLaunch() {
 }
 
 let freeExplore = null;
+let planetaryLanding = null;
 const btnChartFreeMode = document.getElementById('btn-chart-freemode');
 const btnJumpFrontier = document.getElementById('btn-jump-frontier');
+const btnLandSurface = document.getElementById('btn-land-surface');
 
 function syncFreeModeButtons() {
   if (btnChartFreeMode && freeExplore) {
@@ -320,6 +323,7 @@ const hud = createExpeditionHudController({
   onCloseStation: () => triggerStationUndockLaunch(),
   onCloseBriefing: () => { hud.setBriefingOpen(false); syncFlightCursor(); },
   onFittingModeChange: (isFit) => hangarScene.setFittingMode(isFit),
+  onLaunchFromSurface: () => planetaryLanding?.exitToOrbit(),
   onToggleFreeMode() {
     freeExplore?.setMode();
     droneBay.configureForShip(campaign.shipSpec, campaign.upgrades, campaign, flight.position);
@@ -442,7 +446,64 @@ freeExplore = createFreeExplorationController({
   audio,
   callouts,
 });
+planetaryLanding = createPlanetaryLandingController({
+  renderer,
+  campaign,
+  audio,
+  callouts,
+  hud,
+  seed,
+  buildPlanet: createRealisticPlanetAssembly,
+  buildShip: createPlayableShipAssembly,
+  onReturnToOrbit(pInfo) {
+    postFadeInTimer = 0.36;
+    hud.setTopBanner('');
+    const wp = pInfo.worldPos || [-650, -36, 155];
+    flight.position.set(wp[0], wp[1] + 28, wp[2] + (pInfo.minSafe || 165) + 55);
+    flight.yaw = Math.PI;
+    flight.pitch = 0.04;
+    flight.velocity.set(0, 3.0, 36);
+    flight.orbitActive = false;
+    flight.orbitYaw = 0;
+    input.mouseYawDelta = input.mousePitchDelta = 0;
+    if (shipAssembly) syncShipTransformAndCamera(shipAssembly, camera, flight, 0, 1.0);
+    if (plumeRig) plumeRig.resetTrails();
+    audio.playOverdriveIgnite();
+    hud.showToast(`LAUNCHED TO ORBIT · CLEAR OF ${pInfo.name.toUpperCase()}`);
+    syncFlightCursor();
+  },
+});
 syncFreeModeButtons();
+
+async function engageSurfaceLanding(planetData) {
+  await ensureSpaceCoreAssetsReady(campaign.shipId);
+  if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+  if (!sectorRuntime) loadStarSector(campaign.currentSector || 0);
+  if (starChart.isOpen) starChart.toggle(false, campaign.currentSector);
+  if (hud.isBriefingOpen) hud.setBriefingOpen(false);
+  if (freeExplore.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
+  if (flight.cockpitMode) setCockpitView(false);
+  flight.phaseOverdrive = false;
+  flight.velocity.set(0, 0, 0);
+  postFadeInTimer = 0.34;
+  audio.playDockingChime();
+  planetaryLanding.enterSurface(planetData);
+  hud.showToast(`SURFACE DESCENT COMPLETE · DEPLOYED ESV MULE-9 ON ${(planetData?.name || 'VESPER CRYO-RIDGE').toUpperCase()}`);
+  syncFlightCursor();
+}
+
+btnLandSurface?.addEventListener('click', async () => {
+  const secIdx = starChart.inspectedSector;
+  if (secIdx !== campaign.currentSector || !sectorRuntime) {
+    await ensureSpaceCoreAssetsReady(campaign.shipId);
+    if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+    loadStarSector(secIdx);
+  }
+  const nonSingPlanets = (sectorRuntime?.planets || []).map((p) => p.data).filter((d) => d.kind !== 'singularity');
+  const wpName = campaign.waypointTarget?.name || '';
+  const picked = nonSingPlanets.find((d) => d.name === wpName) || nonSingPlanets[nonSingPlanets.length - 1] || null;
+  await engageSurfaceLanding(picked);
+});
 
 btnChartFreeMode?.addEventListener('click', () => {
   freeExplore.setMode();
@@ -565,6 +626,14 @@ function findContextAction() {
       return { type: 'survey_mega', target: mega, prompt: `[F] DECODE ${mega.data.name.toUpperCase()} (+ARCHIVE & SPECTRAL CODEX)` };
     }
   }
+  const nearLand = planetaryLanding?.findLandablePlanet(flight.position, sectorRuntime, 360);
+  if (nearLand) {
+    return {
+      type: 'land_planet',
+      planet: nearLand.data,
+      prompt: `[E] LAND ON ${nearLand.data.name.toUpperCase()} — DEPLOY SURFACE ROVER (+280 TB)`,
+    };
+  }
   const specCand = freeExplore.findSpectralSurveyCandidate(flight.position, sectorRuntime);
   if (specCand) {
     return { type: 'spectral_codex', candidate: specCand, prompt: specCand.prompt };
@@ -578,6 +647,14 @@ function findContextAction() {
         prompt: `[F] PULSE-SCAN ${pName} RING PLUME (+185 TB) · [M] 3D SLINGSHOT NAV-CHART`,
       };
     }
+  }
+  const outerLand = planetaryLanding?.findLandablePlanet(flight.position, sectorRuntime, 520);
+  if (outerLand) {
+    return {
+      type: 'land_planet',
+      planet: outerLand.data,
+      prompt: `[E] LAND ON ${outerLand.data.name.toUpperCase()} — DEPLOY SURFACE ROVER (+280 TB)`,
+    };
   }
   return null;
 }
@@ -725,6 +802,31 @@ window.addEventListener('keydown', (ev) => {
     return;
   }
 
+  if (planetaryLanding?.isActive) {
+    if (ev.code === 'KeyT' && !ev.repeat) {
+      releasePointerLock();
+      planetaryLanding.exitToOrbit();
+    } else if ((ev.code === 'KeyF' || ev.code === 'Space') && !ev.repeat) {
+      ev.preventDefault();
+      planetaryLanding.triggerSeismicScan();
+    } else if (ev.code === 'Escape') {
+      releasePointerLock();
+    }
+    return;
+  }
+
+  if (ev.code === 'KeyE' && !ev.repeat && !dockApproach.active) {
+    if (starChart.isOpen) {
+      btnLandSurface?.click();
+      return;
+    }
+    const cand = planetaryLanding?.findLandablePlanet(flight.position, sectorRuntime, 520);
+    if (cand) {
+      engageSurfaceLanding(cand.data);
+      return;
+    }
+  }
+
   if (ev.code === 'KeyP' && !ev.repeat && !starChart.isOpen && !dockApproach.active) {
     if (flight.cockpitMode) setCockpitView(false);
     releasePointerLock();
@@ -839,6 +941,15 @@ renderer.domElement.addEventListener('mousedown', (ev) => {
   if (ev.ctrlKey || input.ctrlHeld) return;
 
   if (ev.button === 0) {
+    if (planetaryLanding?.isActive) {
+      input.lmbHeld = true;
+      if (document.pointerLockElement !== renderer.domElement) {
+        requestCanvasPointerLock();
+        syncFlightCursor();
+      }
+      return;
+    }
+
     if (input.holdG) {
       const locked = document.pointerLockElement === renderer.domElement;
       const px = locked ? input.aimX : ev.clientX;
@@ -932,6 +1043,11 @@ window.addEventListener('mousemove', (ev) => {
     dy = THREE.MathUtils.clamp(rawDy, -70, 70);
   }
 
+  if (planetaryLanding?.isActive) {
+    if (locked || flight.orbitActive) planetaryLanding.onMouseLook(dx, dy);
+    return;
+  }
+
   if (input.holdG) {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
     input.aimX = locked ? THREE.MathUtils.clamp(input.aimX + dx, 12, w - 12) : ev.clientX;
@@ -962,6 +1078,11 @@ window.addEventListener('wheel', (ev) => {
     }
     return;
   }
+  if (planetaryLanding?.isActive) {
+    ev.preventDefault();
+    planetaryLanding.onWheelZoom(ev.deltaY);
+    return;
+  }
   const maxZ = freeExplore.isObservatoryMode ? 3.1 : 2.55;
   flight.zoomTarget = THREE.MathUtils.clamp((flight.zoomTarget ?? 1.0) + Math.sign(ev.deltaY) * 0.14, 0.44, maxZ);
 }, { passive: false });
@@ -970,6 +1091,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   hangarScene.setSize(window.innerWidth, window.innerHeight);
+  planetaryLanding?.setSize(window.innerWidth, window.innerHeight);
   renderer.setSize(window.innerWidth, window.innerHeight);
   postfx.setSize(window.innerWidth, window.innerHeight);
 });
@@ -1010,6 +1132,14 @@ function stepSimulation(dt) {
     }
     audio.updateEngineHum(hangarScene.mode === 'undock' ? 1.15 : 0.0, hangarScene.mode === 'undock' ? 95 : 0, 1.0);
     return dofOpts;
+  }
+
+  // --- Mode A2: Independent 3D Planetary Surface Expedition ---
+  if (planetaryLanding?.isActive) {
+    planetaryLanding.update(dt, elapsed, input, Boolean(isShotMode));
+    callouts.update(planetaryLanding.camera, dt);
+    audio.updateEngineHum(Math.abs(planetaryLanding.roverState.speed) > 1 ? 0.55 : 0.08, Math.abs(planetaryLanding.roverState.speed) * 2.2, 1.0);
+    return null;
   }
 
   if (!sectorRuntime || !shipAssembly) return null;
@@ -1210,6 +1340,8 @@ async function bootInteractiveExperience() {
     const hangarDof = stepSimulation(dt);
     if (hangarScene.isActive) {
       postfx.render(null, hangarScene.scene, hangarScene.camera, elapsed, null, hangarDof);
+    } else if (planetaryLanding?.isActive) {
+      postfx.render(null, planetaryLanding.scene, planetaryLanding.camera, elapsed);
     } else {
       postfx.render(skyLayer, scene, camera, elapsed, cockpitRig);
     }
@@ -1242,6 +1374,7 @@ if (isShotMode) {
         hud.switchStationTab(tab);
         if (zoomOverride !== null) hangarScene.onWheelZoom(zoomOverride);
       },
+      planetaryLanding,
       freeExplore,
       syncFreeModeButtons,
       hud,
@@ -1264,6 +1397,8 @@ if (isShotMode) {
     });
     if (hangarScene.isActive) {
       postfx.render(null, hangarScene.scene, hangarScene.camera, elapsed, null, customDof || hangarScene.updateAndGetDof(0.016, elapsed));
+    } else if (planetaryLanding?.isActive) {
+      postfx.render(null, planetaryLanding.scene, planetaryLanding.camera, elapsed);
     } else {
       if (cockpitRig?.isActive) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay, camera);
       postfx.render(skyLayer, scene, camera, elapsed, cockpitRig);

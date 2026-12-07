@@ -51,6 +51,7 @@ export function createExpeditionHudController(callbacks) {
 
   const btnUndock = $('btn-undock'), btnUndockFit = $('btn-undock-fit');
   const btnStationFreeMode = $('btn-station-freemode');
+  const btnSurfaceLaunch = $('btn-surface-launch');
   const elBriefingModal = $('briefing-modal'), btnCloseBriefing = $('btn-close-briefing');
 
   const reticleEls = [];
@@ -74,6 +75,7 @@ export function createExpeditionHudController(callbacks) {
   btnUndockFit?.addEventListener('click', () => callbacks.onCloseStation?.());
   btnCloseBriefing?.addEventListener('click', () => callbacks.onCloseBriefing?.());
   btnStationFreeMode?.addEventListener('click', () => callbacks.onToggleFreeMode?.());
+  btnSurfaceLaunch?.addEventListener('click', () => callbacks.onLaunchFromSurface?.());
 
   document.querySelectorAll('.st-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -648,7 +650,87 @@ export function createExpeditionHudController(callbacks) {
       elStationModal?.classList.toggle('hidden', Boolean(hidden));
     },
     refreshStationCards: rebuildStationUI,
+    updateSurfaceRoverHud(campaign, planetInfo, roverState, sites, bestSite, siteDist, contextText) {
+      const spec = campaign.shipSpec;
+      const fuelPct = Math.round((campaign.fuel / Math.max(1, spec.maxFuel)) * 100);
+      btnSurfaceLaunch?.classList.remove('hidden');
+
+      elShipName.textContent = 'ESV MULE-9';
+      elShipRole.textContent = 'SURFACE ROVER';
+      if (elShieldText) elShieldText.textContent = '100% · THERMAL SHELL';
+      if (elShieldFill) elShieldFill.style.width = '100%';
+      elHullText.textContent = '100% · 6×6 CHASSIS';
+      elHullFill.style.width = '100%';
+      elHullFill.classList.remove('low');
+      elFuelText.textContent = `${fuelPct}% · RTG +0.8/s`;
+      elFuelFill.style.width = `${Math.max(0, Math.min(100, fuelPct))}%`;
+      elFuelFill.classList.remove('low');
+
+      if (elCrValue) elCrValue.textContent = `${Math.round(campaign.creditsCR || 0).toLocaleString('en-US')} CR`;
+      elDataValue.textContent = `${campaign.surveyDataTB.toLocaleString('en-US')} TB`;
+      if (elCargoValue) elCargoValue.textContent = `${Math.round(campaign.cargoUsedTons())} / ${spec.cargoCapacity} t`;
+      if (elBwValue) elBwValue.textContent = `${roverState.samplesCollected} / 3 SAMPLES`;
+
+      if (elDroneCount) elDroneCount.textContent = `${roverState.samplesCollected} / 3 CORES`;
+      if (elDroneTarget) elDroneTarget.textContent = `${planetInfo.shortHudName || 'VESPER CRYO-RIDGE'} · ${planetInfo.gravityG}`;
+
+      elPillDrones.textContent = 'THERMAL DRILL [LMB]';
+      elPillDrones.className = 'pill pill-gold';
+      elPillDrift.textContent = '6×6 ROCKER-BOGIE';
+      elPillDrift.className = 'pill';
+      elPillSlingshot.className = 'pill pill-hidden';
+
+      elSectorName.textContent = `${planetInfo.shortHudName || 'VESPER CRYO-RIDGE'} · ${planetInfo.gravityG}`;
+      elSectorMult.textContent = 'SURFACE EXPEDITION';
+      elWaypoint.textContent = bestSite
+        ? `${bestSite.name.split(' ').slice(0, 3).join(' ')} · ${siteDist}m`
+        : 'ORBITAL ASCENT READY [T]';
+
+      elSpeedValue.textContent = `${Math.round(Math.abs(roverState.speed))}`;
+      if (elPhaseLabel) elPhaseLabel.textContent = 'CORE DRILL';
+      if (elPhasePct) elPhasePct.textContent = '100%';
+      if (elPhaseFill) elPhaseFill.style.width = '100%';
+      elThrottleLabel.textContent = roverState.drillActive ? 'DRILL ACTIVE' : 'ROVER 6×6';
+      elTargetReadout.textContent = 'WASD DRIVE · LMB DRILL · [F] SCAN · [T] ORBIT';
+      elContextPrompt.textContent = contextText || '';
+      elContextPrompt.classList.toggle('hidden', !contextText);
+
+      const fp = `surf:${campaign.discoveredSiteIds.size}:${campaign.discoveryLog[0]?.title || ''}:${campaign.discoveryLog.length}`;
+      if (fp !== lastLogFingerprint && elLogList) {
+        lastLogFingerprint = fp;
+        elLogCount.textContent = `${campaign.discoveredSiteIds.size} / ${TOTAL_DISCOVERY_SITES} SITES`;
+        elLogList.innerHTML = campaign.discoveryLog.slice(0, 4).map((e) => `<li class="discovery-item${e.major ? ' major' : ''}"><b>[C${e.cycle}] ${e.title}:</b> ${e.detail}</li>`).join('');
+      }
+
+      if (radarCtx && radarCanvas) {
+        const w = radarCanvas.width, h = radarCanvas.height, cx = w * 0.5, cy = h * 0.5, rad = w * 0.44;
+        radarCtx.clearRect(0, 0, w, h);
+        radarCtx.strokeStyle = 'rgba(111, 216, 230, 0.25)';
+        radarCtx.lineWidth = 1;
+        for (const f of [0.38, 0.72, 1.0]) { radarCtx.beginPath(); radarCtx.arc(cx, cy, rad * f, 0, Math.PI * 2); radarCtx.stroke(); }
+        const cosR = Math.cos(-roverState.yaw), sinR = Math.sin(-roverState.yaw);
+        const plotPt = (wx, wz, col, sz = 3.5, ring = false) => {
+          const dx = (wx - roverState.x) / 65, dz = (wz - roverState.z) / 65;
+          const rx = dx * cosR - dz * sinR, rz = dx * sinR + dz * cosR;
+          const px = cx + Math.max(-0.92, Math.min(0.92, rx)) * rad;
+          const py = cy + Math.max(-0.92, Math.min(0.92, rz)) * rad;
+          radarCtx.fillStyle = col;
+          radarCtx.strokeStyle = col;
+          radarCtx.beginPath(); radarCtx.arc(px, py, sz, 0, Math.PI * 2);
+          if (ring) { radarCtx.lineWidth = 1.6; radarCtx.stroke(); } else radarCtx.fill();
+        };
+        plotPt(-19.5, -24.0, '#72ecff', 4.2, true);
+        for (const s of (sites || [])) {
+          plotPt(s.groundPos.x, s.groundPos.z, s.kind === 'obelisk' ? '#ffd268' : s.kind === 'geyser' ? '#64f4ff' : '#9effdf', 3.6, s.harvested);
+        }
+        radarCtx.fillStyle = '#ffffff';
+        radarCtx.beginPath();
+        radarCtx.moveTo(cx, cy - 4.5); radarCtx.lineTo(cx + 3.5, cy + 3.5); radarCtx.lineTo(cx - 3.5, cy + 3.5);
+        radarCtx.closePath(); radarCtx.fill();
+      }
+    },
     updateExpeditionHud(campaign, flight, sectorRuntime, droneBay, contextText, nearestTargetText, combatSystem = null) {
+      btnSurfaceLaunch?.classList.add('hidden');
       const spec = campaign.shipSpec;
       const shdPct = Math.round(((campaign.shield ?? spec.maxShield) / Math.max(1, spec.maxShield || 100)) * 100);
       const hullPct = Math.round((campaign.hull / spec.maxHull) * 100);
