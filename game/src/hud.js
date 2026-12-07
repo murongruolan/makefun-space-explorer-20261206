@@ -25,6 +25,12 @@ export function createExpeditionHudController(callbacks) {
   const elPhaseLabel = $('hud-phase-label'), elPhasePct = $('hud-phase-pct'), elPhaseFill = $('hud-phase-fill');
   const elPhaseCluster = elPhaseFill?.closest('.phase-cluster');
   const elOverlay = $('hud-overlay');
+  const elStakesBar = $('hud-stakes-bar'), elStakesRisk = $('stakes-risk-pill');
+  const elStakesOptA = $('stakes-choice-a'), elStakesOptB = $('stakes-choice-b');
+  const fmtWindow = (sec) => {
+    const s = Math.max(0, Math.round(sec ?? 900));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
 
   // Top banner, screen fade, cutscene skip & toast stack
   const elTopBanner = $('top-guidance-banner');
@@ -630,6 +636,7 @@ export function createExpeditionHudController(callbacks) {
     },
     setCockpitMode(inCockpit) {
       inCockpitView = Boolean(inCockpit);
+      elStakesBar?.classList.toggle('hidden', inCockpitView);
       cornerPanels.forEach((p) => p?.classList.toggle('hidden', inCockpitView));
       if (elCodexToast) elCodexToast.classList.toggle('hidden', inCockpitView || !(lastCampaignRef?.celestialCodex?.size > 0));
       if (elCockpitScanCard && !inCockpitView) elCockpitScanCard.classList.add('hidden');
@@ -654,6 +661,15 @@ export function createExpeditionHudController(callbacks) {
       const spec = campaign.shipSpec;
       const fuelPct = Math.round((campaign.fuel / Math.max(1, spec.maxFuel)) * 100);
       btnSurfaceLaunch?.classList.remove('hidden');
+      elStakesBar?.classList.remove('hidden');
+      if (elStakesRisk) {
+        const unb = Math.round(campaign.unbankedDataTB || 0).toLocaleString('en-US');
+        const batCost = Math.max(8, Math.min(28, Math.round((Number.isFinite(siteDist) ? siteDist : 16) * 0.35 + 6)));
+        const shortTarget = bestSite ? bestSite.shortPrompt.replace('PRECURSOR ', '') : 'CORE';
+        elStakesRisk.textContent = `SURFACE WINDOW ${fmtWindow(campaign.expeditionWindowSec)} · UNBANKED: ${unb} TB AT RISK`;
+        elStakesOptA.textContent = `[F/LMB] DRILL ${shortTarget} (+${bestSite?.rewardTB || 280} TB · -${batCost}% BAT)`;
+        elStakesOptB.textContent = '[T] LAUNCH & BANK (+25%)';
+      }
 
       elShipName.textContent = 'ESV MULE-9';
       elShipRole.textContent = 'SURFACE ROVER';
@@ -731,7 +747,25 @@ export function createExpeditionHudController(callbacks) {
     },
     updateExpeditionHud(campaign, flight, sectorRuntime, droneBay, contextText, nearestTargetText, combatSystem = null) {
       btnSurfaceLaunch?.classList.add('hidden');
+      elStakesBar?.classList.toggle('hidden', Boolean(inCockpitView));
       const spec = campaign.shipSpec;
+      if (elStakesRisk && !inCockpitView) {
+        let nearPlanet = null, bestSurfD = Infinity;
+        for (const pObj of (sectorRuntime.planets || [])) {
+          if (pObj.data.kind === 'singularity') continue;
+          const sd = Math.max(15, flight.position.distanceTo(pObj.root.position) - pObj.data.radius);
+          if (sd < bestSurfD) { bestSurfD = sd; nearPlanet = pObj.data; }
+        }
+        const pShort = (nearPlanet?.name || 'VESPER').split(' ')[0].toUpperCase();
+        const landFuel = Math.max(7, Math.min(36, Math.round(((Number.isFinite(bestSurfD) ? bestSurfD : 380) / 88) * spec.fuelBurnRate * 2.1 + 7)));
+        const homeAnchor = sectorRuntime.station?.root?.position || sectorRuntime.stargates?.[0]?.root?.position || flight.position;
+        const homeDist = flight.position.distanceTo(homeAnchor);
+        const homeFuel = Math.max(5, Math.min(28, Math.round((homeDist / 108) * spec.fuelBurnRate * 1.7 + 4)));
+        const unb = Math.round(campaign.unbankedDataTB || 0).toLocaleString('en-US');
+        elStakesRisk.textContent = `WINDOW ${fmtWindow(campaign.expeditionWindowSec)} · UNBANKED: ${unb} TB AT RISK`;
+        elStakesOptA.textContent = `[E] LAND ${pShort} (+280 TB · -${landFuel} FUEL)`;
+        elStakesOptB.textContent = `${sectorRuntime.station ? '[ARK] DOCK & BANK' : '[GATE] RETURN & BANK'} (+25% · -${homeFuel} FUEL)`;
+      }
       const shdPct = Math.round(((campaign.shield ?? spec.maxShield) / Math.max(1, spec.maxShield || 100)) * 100);
       const hullPct = Math.round((campaign.hull / spec.maxHull) * 100);
       const fuelPct = Math.round((campaign.fuel / spec.maxFuel) * 100);

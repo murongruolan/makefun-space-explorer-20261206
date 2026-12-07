@@ -39,6 +39,7 @@ export function applyDeterministicShotStaging(shotName, api) {
     recordDiscovery(campaign, 'site_vesper_moon', 'Vesper Slingshot Well', 'Calibrated +48 m/s orbital gravity assist', 95, false);
     recordDiscovery(campaign, 'site_kaelen_iv', 'Kaelen-IV Ice Giant', 'Mapped Cryo-Deuterium ring plumes', 110, false);
     campaign.surveyDataTB = 1675; campaign.creditsCR = 680; campaign.fuel = 118;
+    campaign.unbankedDataTB = 640; campaign.expeditionWindowSec = 860;
     if (rt.resourceNodes[1]) scanner.scannedIds?.add(rt.resourceNodes[1].data.id);
     if (rt.resourceNodes[0]) scanner.scannedIds?.add(rt.resourceNodes[0].data.id);
 
@@ -273,6 +274,7 @@ export function applyDeterministicShotStaging(shotName, api) {
     document.getElementById('toast-stack')?.replaceChildren();
 
     campaign.surveyDataTB = 2240; campaign.creditsCR = 980; campaign.elapsedSeconds = 540;
+    campaign.unbankedDataTB = 780; campaign.expeditionWindowSec = 685;
     flight.position.set(275, 22, 235);
     flight.yaw = -0.24;
     campaign.fuel = 116;
@@ -406,6 +408,8 @@ export function applyDeterministicShotStaging(shotName, api) {
     document.getElementById('toast-stack')?.replaceChildren();
 
     campaign.surveyDataTB = 2960;
+    campaign.unbankedDataTB = 920;
+    campaign.expeditionWindowSec = 525;
     campaign.creditsCR = 1280;
     campaign.fuel = 132;
     campaign.cargoHold.cryo_ore = 30;

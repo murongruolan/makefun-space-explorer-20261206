@@ -3,7 +3,14 @@
 import * as THREE from 'three';
 import { GAME_CONFIG, PLAYABLE_SHIPS } from './config.js';
 import { createSeededRng } from './rng.js';
-import { createExpeditionCampaignState, recordExpeditionDiscovery, switchPlayableShipAtStation, purchaseStationUpgrade } from './discoveries.js';
+import {
+  createExpeditionCampaignState,
+  recordExpeditionDiscovery,
+  switchPlayableShipAtStation,
+  purchaseStationUpgrade,
+  bankUnbankedSurveyDataAtArk,
+  penalizeUnbankedDataOnRescue,
+} from './discoveries.js';
 import { createHolographicPulseScanner } from './scanner.js';
 import { createFlightState, engagePhaseOverdrive, stepNewtonianFlightDynamics, syncShipTransformAndCamera } from './physics.js';
 import {
@@ -243,8 +250,12 @@ async function buildInitialSectorSliced(sectorIndex = 0) {
   if (plumeRig) plumeRig.resetTrails();
 }
 
-function enterStationHangarImmediate(withReveal = false) {
+function enterStationHangarImmediate(withReveal = false, skipAutoBankToast = false) {
   campaign.restoreAllAtStation();
+  const banked = bankUnbankedSurveyDataAtArk(campaign, 1.25);
+  if (!skipAutoBankToast && !isShotMode && banked.raw > 0) {
+    hud.showToast(`ARCHIVED ${banked.raw} TB AT MERIDIAN ARK (+${banked.bonusTB} TB 1.25× SAFE-RETURN BONUS)`);
+  }
   flight.velocity.set(0, 0, 0);
   flight.phaseOverdrive = false;
   if (freeExplore?.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
@@ -741,6 +752,7 @@ function executeContextAction() {
     if (rn.data.remaining > 0.15) {
       rn.data.remaining = Math.max(0, rn.data.remaining - 0.5);
       campaign.surveyDataTB += 185;
+      campaign.unbankedDataTB = (campaign.unbankedDataTB || 0) + 185;
       campaign.fuel = Math.min(campaign.shipSpec.maxFuel, campaign.fuel + (rn.data.fuelYield || 24));
       callouts.spawn(rn.root.position, '+185 TB · RING PLUME SPECTRUM LOGGED', 'gold');
       audio.playDiscoveryChime();
@@ -1136,6 +1148,9 @@ function stepSimulation(dt) {
 
   // --- Mode A2: Independent 3D Planetary Surface Expedition ---
   if (planetaryLanding?.isActive) {
+    if (!isShotMode) {
+      campaign.expeditionWindowSec = Math.max(0, (campaign.expeditionWindowSec ?? 900) - dt);
+    }
     planetaryLanding.update(dt, elapsed, input, Boolean(isShotMode));
     callouts.update(planetaryLanding.camera, dt);
     audio.updateEngineHum(Math.abs(planetaryLanding.roverState.speed) > 1 ? 0.55 : 0.08, Math.abs(planetaryLanding.roverState.speed) * 2.2, 1.0);
@@ -1166,6 +1181,10 @@ function stepSimulation(dt) {
     const prog = Math.min(1, warpState.timer / warpState.duration);
     if (!warpState.switchedMidpoint && prog >= 0.52) {
       warpState.switchedMidpoint = true;
+      if (warpState.targetSector === 0) {
+        const b = bankUnbankedSurveyDataAtArk(campaign, 1.25);
+        if (!isShotMode && b.raw > 0) hud.showToast(`RETURN CONDUIT ARCHIVED ${b.raw} TB (+${b.bonusTB} TB 1.25× BONUS)`);
+      }
       loadStarSector(warpState.targetSector);
       flight.velocity.set(0, 0, -58);
     }
@@ -1177,13 +1196,29 @@ function stepSimulation(dt) {
   } else if (!hud.isBriefingOpen && !starChart.isOpen) {
     stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt, elapsed);
 
+    if (!isShotMode) {
+      campaign.expeditionWindowSec = Math.max(0, (campaign.expeditionWindowSec ?? 900) - dt);
+      if (!campaign.freeExplorationMode && (campaign.fuel <= 0.05 || campaign.expeditionWindowSec <= 0)) {
+        campaign.fuelExhaustedGrace = (campaign.fuelExhaustedGrace || 0) + dt;
+        if (campaign.fuelExhaustedGrace >= 4.0) flight.hullBreached = true;
+      } else {
+        campaign.fuelExhaustedGrace = 0;
+      }
+    }
+
     if (flight.hullBreached) {
       flight.hullBreached = false;
       audio.playExplosion();
+      const pen = penalizeUnbankedDataOnRescue(campaign);
       campaign.creditsCR = Math.max(0, Math.round((campaign.creditsCR || 0) - 40));
       if (campaign.currentSector !== 0) loadStarSector(0);
-      enterStationHangarImmediate(false);
-      hud.showToast('HULL INTEGRITY CRITICAL · EMERGENCY TUG RETURNED VESSEL TO MERIDIAN ARK HANGAR', 3800);
+      enterStationHangarImmediate(false, true);
+      hud.showToast(
+        pen.lostTB > 0
+          ? `EMERGENCY TUG RESCUE · LOST ${pen.lostTB} TB (50% UNBANKED DATA) · RETURNED TO ARK`
+          : 'HULL / FUEL CRITICAL · EMERGENCY TUG RETURNED VESSEL TO MERIDIAN ARK HANGAR',
+        4000
+      );
       return hangarScene.updateAndGetDof(0.016, elapsed);
     }
 

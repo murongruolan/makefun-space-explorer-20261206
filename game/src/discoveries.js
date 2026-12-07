@@ -3,7 +3,30 @@
 import { DRONE_TYPES, ORE_TYPES, PLAYABLE_SHIPS, SHIP_UPGRADES, STAR_SECTORS } from './config.js';
 
 export const TOTAL_DISCOVERY_SITES = 15;
+export const EXPEDITION_WINDOW_MAX_SEC = 900;
 let nextDroneUid = 1;
+
+// Safely archives volatile unbanked field telemetry at Meridian Ark with a 1.25x return bonus & resets expedition window
+export function bankUnbankedSurveyDataAtArk(campaign, bonusMult = 1.25) {
+  const raw = Math.max(0, Math.round(campaign.unbankedDataTB || 0));
+  const bonusTB = raw > 0 ? Math.round(raw * Math.max(0, bonusMult - 1.0)) : 0;
+  if (bonusTB > 0) campaign.surveyDataTB += bonusTB;
+  campaign.unbankedDataTB = 0;
+  campaign.expeditionWindowSec = EXPEDITION_WINDOW_MAX_SEC;
+  campaign.fuelExhaustedGrace = 0;
+  return { raw, bonusTB };
+}
+
+// Applies 50% unbanked survey data loss when 0-fuel / expired window / hull breach forces Emergency Tug Rescue
+export function penalizeUnbankedDataOnRescue(campaign) {
+  const raw = Math.max(0, Math.round(campaign.unbankedDataTB || 0));
+  const lostTB = Math.round(raw * 0.5);
+  if (lostTB > 0) campaign.surveyDataTB = Math.max(0, campaign.surveyDataTB - lostTB);
+  campaign.unbankedDataTB = 0;
+  campaign.expeditionWindowSec = EXPEDITION_WINDOW_MAX_SEC;
+  campaign.fuelExhaustedGrace = 0;
+  return { raw, lostTB };
+}
 
 export function makeDroneUnit(typeId) {
   const spec = DRONE_TYPES[typeId] || DRONE_TYPES.mining;
@@ -106,6 +129,7 @@ export function recordExpeditionDiscovery(campaign, siteId, title, detail, rawDa
   if (siteId) campaign.discoveredSiteIds.add(siteId);
   const gainedTB = Math.round(rawDataTB * (STAR_SECTORS[campaign.currentSector]?.dataMultiplier || 1.0) * campaign.shipSpec.dataYieldMult);
   campaign.surveyDataTB += gainedTB;
+  if (gainedTB > 0) campaign.unbankedDataTB = (campaign.unbankedDataTB || 0) + gainedTB;
   campaign.discoveryLog.unshift({ cycle: campaign.cycle.toFixed(1), title, detail: gainedTB > 0 ? `${detail} (+${gainedTB} TB)` : detail, major });
   if (campaign.discoveryLog.length > 18) campaign.discoveryLog.length = 18;
   return gainedTB;
@@ -151,6 +175,9 @@ export function createExpeditionCampaignState(initialShipId = 'swiftwing') {
     ownedShips: new Set(['swiftwing']),
     creditsCR: 160,
     surveyDataTB: 240,
+    unbankedDataTB: 0,
+    expeditionWindowSec: EXPEDITION_WINDOW_MAX_SEC,
+    fuelExhaustedGrace: 0,
     fuel: shipSpec.maxFuel,
     shield: shipSpec.maxShield,
     hull: shipSpec.maxHull,

@@ -687,6 +687,10 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         curY += 18;
       });
       const codexCount = campaign.celestialCodex ? campaign.celestialCodex.size : 0;
+      const unbankedTB = Math.round(campaign.unbankedDataTB || 0);
+      const winSec = Math.max(0, Math.round(campaign.expeditionWindowSec ?? 900));
+      const winStr = `${String(Math.floor(winSec / 60)).padStart(2, '0')}:${String(winSec % 60).padStart(2, '0')}`;
+      drawLabel(`AT RISK: ${unbankedTB} TB (${winStr}) · ARK BANK +25%`, sideX + 14, mapY + mapH - 44, '#ffd468', 10.2);
       if (campaign.waypointTarget) {
         const rawBeacon = String(campaign.waypointTarget.name || '').trim();
         let cleanBeacon = rawBeacon.includes('→') ? rawBeacon.split('→')[0].trim() : rawBeacon;

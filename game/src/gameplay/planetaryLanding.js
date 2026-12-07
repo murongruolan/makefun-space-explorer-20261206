@@ -5,76 +5,19 @@ import { createSeededRng, fbmNoise2D } from '../rng.js';
 import { recordExpeditionDiscovery } from '../discoveries.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from '../modelRegistry.js';
 
-function ridged2D(nx, nz, octaves, seed) {
-  let sum = 0, amp = 0.56, freq = 1.0, norm = 0;
-  for (let i = 0; i < octaves; i++) {
-    const n = fbmNoise2D(nx * freq + i * 3.7, nz * freq - i * 2.9, 2, seed + i * 131);
-    let r = 1.0 - Math.abs(n * 2.0 - 1.0);
-    r = r * r;
-    sum += r * amp;
-    norm += amp;
-    freq *= 2.12;
-    amp *= 0.50;
-  }
-  return sum / Math.max(1e-4, norm);
-}
-
 export function evaluateRidgedGlacierTerrain(wx, wz, seed = 20261206) {
   const macroRidge = ridged2D(wx * 0.0055 + 4.1, wz * 0.0055 - 2.7, 4, seed);
   const mesoCrag = ridged2D(wx * 0.0185 - 1.8, wz * 0.0185 + 3.4, 3, seed + 409);
   const microCrevasse = ridged2D(wx * 0.052 + 2.3, wz * 0.052 - 5.1, 2, seed + 617);
   const dune = fbmNoise2D(wx * 0.026 + 7.5, wz * 0.026 + 2.1, 3, seed + 887) - 0.48;
-
-  // Sculpted glacial valley around (0, -24): crisp undulating snow-basalt ridges near camp, soaring crags on flanks!
-  const dx = wx * 1.05, dz = (wz + 24) * 0.88;
-  const distBasin = Math.hypot(dx, dz);
-  const wallMask = THREE.MathUtils.smoothstep(distBasin, 34, 165);
-  const outerPeaks = THREE.MathUtils.smoothstep(distBasin, 118, 410);
-
-  // V-notch glacial saddle around x ~ +34 in -Z horizon so dark jagged crags frame the colossal ringed gas giant!
-  const horizonNorth = THREE.MathUtils.smoothstep(-wz, 70, 280);
-  const passNotch = 1.0 - 0.68 * Math.exp(-Math.pow((wx - 34) / 88, 2.0)) * horizonNorth;
-
-  const basinUndulation = dune * 4.8 + (mesoCrag - 0.44) * 3.2 * THREE.MathUtils.smoothstep(distBasin, 10, 44) + (microCrevasse - 0.5) * 0.95;
-  const mountainH = (macroRidge * 92 + mesoCrag * 38) * wallMask * passNotch + outerPeaks * macroRidge * 64 * passNotch;
-  return basinUndulation + mountainH;
+  const distBasin = Math.hypot(wx * 1.05, (wz + 24) * 0.88);
+  const wallMask = THREE.MathUtils.smoothstep(distBasin, 34, 165), outerPeaks = THREE.MathUtils.smoothstep(distBasin, 118, 410);
+  const passNotch = 1.0 - 0.68 * Math.exp(-Math.pow((wx - 34) / 88, 2.0)) * THREE.MathUtils.smoothstep(-wz, 70, 280);
+  return dune * 4.8 + (mesoCrag - 0.44) * 3.2 * THREE.MathUtils.smoothstep(distBasin, 10, 44) + (microCrevasse - 0.5) * 0.95
+    + (macroRidge * 92 + mesoCrag * 38) * wallMask * passNotch + outerPeaks * macroRidge * 64 * passNotch;
 }
 
-function createSurfaceEnvTexture(renderer) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  const domeMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    vertexShader: `varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      varying vec3 vP;
-      void main(){
-        float y = vP.y;
-        vec3 sky = mix(vec3(0.42, 0.34, 0.24), vec3(0.10, 0.24, 0.38), smoothstep(-0.05, 0.45, y));
-        sky = mix(sky, vec3(0.03, 0.07, 0.14), smoothstep(0.45, 0.95, y));
-        vec3 snowBounce = vec3(0.24, 0.38, 0.48);
-        vec3 col = y >= 0.0 ? sky : mix(snowBounce, vec3(0.10, 0.16, 0.22), smoothstep(0.0, -0.7, y));
-        gl_FragColor = vec4(col * 1.45, 1.0);
-      }`,
-  });
-  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), domeMat));
-  const rt = pmrem.fromScene(envScene, 0.04);
-  pmrem.dispose();
-  domeMat.dispose();
-  return rt.texture;
-}
-
-export function createPlanetaryLandingController({
-  renderer,
-  campaign,
-  audio,
-  callouts,
-  hud,
-  seed = 20261206,
-  buildPlanet,
-  buildShip,
-  onReturnToOrbit,
-}) {
+export function createPlanetaryLandingController({ renderer, campaign, audio, callouts, hud, seed = 20261206, buildPlanet, buildShip, onReturnToOrbit }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x030812);
   scene.fog = new THREE.FogExp2(0x071524, 0.00175);
@@ -646,7 +589,10 @@ export function createPlanetaryLandingController({
       true
     );
     const bonusTB = tb > 0 ? tb : site.rewardTB;
-    if (tb === 0) campaign.surveyDataTB += site.rewardTB;
+    if (tb === 0) {
+      campaign.surveyDataTB += site.rewardTB;
+      campaign.unbankedDataTB = (campaign.unbankedDataTB || 0) + site.rewardTB;
+    }
     audio?.playDiscoveryChime?.();
     hud?.showToast?.(`SURFACE CORE EXTRACTED · +${bonusTB} TB · +${site.fuelBonus} D₂ FUEL`);
   }
@@ -741,6 +687,7 @@ export function createPlanetaryLandingController({
         harvestSiteReward(target);
       } else {
         campaign.surveyDataTB += 140;
+        campaign.unbankedDataTB = (campaign.unbankedDataTB || 0) + 140;
         hud?.showToast?.(`SEISMIC STRATIGRAPHY PULSE · +140 TB SUBGLACIAL DATA`);
       }
       return true;
@@ -949,6 +896,43 @@ export function createPlanetaryLandingController({
       }
     },
   };
+}
+
+function createSurfaceEnvTexture(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const domeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: `varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `
+      varying vec3 vP;
+      void main(){
+        float y = vP.y;
+        vec3 sky = mix(vec3(0.42, 0.34, 0.24), vec3(0.10, 0.24, 0.38), smoothstep(-0.05, 0.45, y));
+        sky = mix(sky, vec3(0.03, 0.07, 0.14), smoothstep(0.45, 0.95, y));
+        vec3 snowBounce = vec3(0.24, 0.38, 0.48);
+        vec3 col = y >= 0.0 ? sky : mix(snowBounce, vec3(0.10, 0.16, 0.22), smoothstep(0.0, -0.7, y));
+        gl_FragColor = vec4(col * 1.45, 1.0);
+      }`,
+  });
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), domeMat));
+  const rt = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  domeMat.dispose();
+  return rt.texture;
+}
+
+function ridged2D(nx, nz, octaves, seed) {
+  let sum = 0, amp = 0.56, freq = 1.0, norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    const n = fbmNoise2D(nx * freq + i * 3.7, nz * freq - i * 2.9, 2, seed + i * 131);
+    const r = 1.0 - Math.abs(n * 2.0 - 1.0);
+    sum += r * r * amp;
+    norm += amp;
+    freq *= 2.12;
+    amp *= 0.50;
+  }
+  return sum / Math.max(1e-4, norm);
 }
 
 function buildArticulatedRoverAssembly() {
