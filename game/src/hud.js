@@ -13,8 +13,11 @@ export function createExpeditionHudController(callbacks) {
   const elFuelText = $('hud-fuel-text'), elFuelFill = $('hud-fuel-fill');
   const elCrValue = $('hud-cr-value'), elDataValue = $('hud-data-value');
   const elCargoValue = $('hud-cargo-value'), elBwValue = $('hud-bw-value');
+  const elPillFreeMode = $('pill-freemode');
   const elPillDrones = $('pill-drones'), elPillDrift = $('pill-drift'), elPillSlingshot = $('pill-slingshot');
   const elDroneCount = $('hud-drone-count'), elDroneTarget = $('hud-drone-target');
+  const elCodexToast = $('hud-codex-toast'), elCodexCount = $('hud-codex-count'), elCodexBody = $('hud-codex-body');
+  const elObservatoryBadge = $('observatory-badge');
 
   const elSectorName = $('hud-sector-name'), elSectorMult = $('hud-sector-mult'), elWaypoint = $('hud-waypoint-info');
   const radarCanvas = $('radar-canvas'), radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
@@ -43,6 +46,7 @@ export function createExpeditionHudController(callbacks) {
   const ringCtx = elFittingRingCanvas ? elFittingRingCanvas.getContext('2d') : null;
 
   const btnUndock = $('btn-undock'), btnUndockFit = $('btn-undock-fit');
+  const btnStationFreeMode = $('btn-station-freemode');
   const elBriefingModal = $('briefing-modal'), btnCloseBriefing = $('btn-close-briefing');
 
   const reticleEls = [];
@@ -65,6 +69,7 @@ export function createExpeditionHudController(callbacks) {
   btnUndock?.addEventListener('click', () => callbacks.onCloseStation?.());
   btnUndockFit?.addEventListener('click', () => callbacks.onCloseStation?.());
   btnCloseBriefing?.addEventListener('click', () => callbacks.onCloseBriefing?.());
+  btnStationFreeMode?.addEventListener('click', () => callbacks.onToggleFreeMode?.());
 
   document.querySelectorAll('.st-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -265,6 +270,13 @@ export function createExpeditionHudController(callbacks) {
     if (elStCrVal) elStCrVal.textContent = `${Math.round(campaign.creditsCR).toLocaleString('en-US')} CR`;
     if (elStTbVal) elStTbVal.textContent = `${campaign.surveyDataTB.toLocaleString('en-US')} TB`;
     if (elStCargoVal) elStCargoVal.textContent = `HOLD ${Math.round(campaign.cargoUsedTons())}/${spec.cargoCapacity}t`;
+    if (btnStationFreeMode) {
+      const isFree = Boolean(campaign.freeExplorationMode);
+      btnStationFreeMode.classList.toggle('free-active', isFree);
+      btnStationFreeMode.textContent = isFree
+        ? '★ 无界自由探索模式已开启 (全舰开放/燃料自持/深空跃迁) · 点击切回战役'
+        : '模式：战役开拓 Campaign ⇄ 点击开启「无界自由探索 Free Explore」';
+    }
 
     if (activeStationTab === 'fitting') {
       rebuildFittingView(campaign);
@@ -415,6 +427,39 @@ export function createExpeditionHudController(callbacks) {
         });
         elStationTabBody.appendChild(card);
       });
+    } else if (activeStationTab === 'codex') {
+      const codexHdr = document.createElement('div');
+      codexHdr.className = 'station-section-label';
+      const codexEntries = campaign.celestialCodex ? [...campaign.celestialCodex.values()] : [];
+      codexHdr.textContent = `天体光谱测绘博物志 · SURVEY CODEX (${codexEntries.length} 已收录)`;
+      elStationTabBody.appendChild(codexHdr);
+
+      const jumpBtn = document.createElement('button');
+      jumpBtn.className = 'btn-primary';
+      jumpBtn.style.width = '100%';
+      jumpBtn.textContent = '★ 离站并跃迁至未知深空边疆 (Sector IV+)';
+      jumpBtn.addEventListener('click', () => callbacks.onJumpUnchartedFromStation?.());
+      elStationTabBody.appendChild(jumpBtn);
+
+      if (codexEntries.length === 0) {
+        const tip = document.createElement('div');
+        tip.className = 'fit-stat-group';
+        tip.innerHTML = `<p style="font-size:11px;color:#9ab2c6">飞近任意行星、卡西尼环、富集矿带或远古巨构按 <b>[F]</b> 即可采集表面成分、温度与轨道光谱记入博物志。</p>`;
+        elStationTabBody.appendChild(tip);
+      } else {
+        codexEntries.slice().reverse().forEach((ce) => {
+          const item = document.createElement('div');
+          item.className = 'fit-stat-group';
+          item.innerHTML = `
+            <h4>[${ce.sectorTag}] ${ce.name}</h4>
+            <div class="fit-kv"><span>光谱分类</span><b>${ce.spectralClass}</b></div>
+            <div class="fit-kv"><span>表面/视界温度</span><b class="accent-gold">${ce.temperature}</b></div>
+            <div class="fit-kv"><span>物质组分</span><b>${ce.composition}</b></div>
+            <p style="font-size:10.5px;color:#8fa8bc;margin-top:3px">${ce.fieldSummary}</p>
+          `;
+          elStationTabBody.appendChild(item);
+        });
+      }
     }
   }
 
@@ -461,6 +506,9 @@ export function createExpeditionHudController(callbacks) {
   const elFlightReadout = document.querySelector('#hud-flight-bar .flight-readout');
   const elControlsStrip = document.querySelector('#hud-flight-bar .controls-strip');
   let inCockpitView = false;
+  let inObservatoryMode = false;
+  let obsBadgeTimer = null;
+  let lastCodexCount = -1;
 
   return {
     get isStationOpen() { return dockedOpen; },
@@ -468,6 +516,20 @@ export function createExpeditionHudController(callbacks) {
     get activeStationTab() { return activeStationTab; },
     showToast,
     switchStationTab,
+    setObservatoryMode(flag) {
+      inObservatoryMode = Boolean(flag);
+      elOverlay?.classList.toggle('hidden', dockedOpen || inObservatoryMode);
+      if (elObservatoryBadge) {
+        if (obsBadgeTimer) clearTimeout(obsBadgeTimer);
+        if (inObservatoryMode) {
+          elObservatoryBadge.classList.remove('hidden');
+          elObservatoryBadge.style.opacity = '1';
+          obsBadgeTimer = setTimeout(() => { elObservatoryBadge.style.opacity = '0'; }, 2100);
+        } else {
+          elObservatoryBadge.classList.add('hidden');
+        }
+      }
+    },
     setTopBanner(text) {
       if (!elTopBanner) return;
       elTopBanner.textContent = text || '';
@@ -545,6 +607,24 @@ export function createExpeditionHudController(callbacks) {
           elDroneTarget.textContent = dSum.deployed
             ? (dSum.targetDist !== null ? `${dSum.targetName} · ${dSum.targetDist}m / 450m` : `${dSum.targetName} · [G]+CLICK`)
             : (dSum.totalEquipped > 0 ? 'STOWED · PRESS [R] TO DEPLOY' : 'NO DRONES · DOCK TO FIT');
+        }
+      }
+
+      if (elPillFreeMode) {
+        const codexN = campaign.celestialCodex ? campaign.celestialCodex.size : 0;
+        elPillFreeMode.className = campaign.freeExplorationMode ? 'pill pill-gold' : 'pill pill-hidden';
+        if (campaign.freeExplorationMode) elPillFreeMode.textContent = `FREE EXPLORE · CODEX ${codexN}`;
+      }
+      if (elCodexToast && campaign.celestialCodex) {
+        const cSize = campaign.celestialCodex.size;
+        elCodexToast.classList.toggle('hidden', cSize === 0 || inCockpitView);
+        if (cSize > 0 && cSize !== lastCodexCount) {
+          lastCodexCount = cSize;
+          const latest = [...campaign.celestialCodex.values()][cSize - 1];
+          if (elCodexCount) elCodexCount.textContent = `${cSize} MAPPED`;
+          if (elCodexBody && latest) {
+            elCodexBody.innerHTML = `<b>${latest.name}</b> · ${latest.temperature}<br/>${latest.composition}`;
+          }
         }
       }
 

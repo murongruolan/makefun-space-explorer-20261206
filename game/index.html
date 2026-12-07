@@ -3,18 +3,30 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HELIOPAUSE: THE THREE GATES — Deep-Space Survey, Mining &amp; Tactical Expedition</title>
+  <title>HELIOPAUSE: THE THREE GATES — Deep-Space Survey, Mining &amp; Open-Horizon Expedition</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
+  <!-- Lightweight Zero-Lag Boot Progress Overlay (auto-removed in ?shot= mode) -->
+  <div id="boot-splash" class="boot-splash">
+    <div class="boot-box">
+      <div class="boot-emblem">✦ MERIDIAN ARK ASTROMETRIC COMMAND ✦</div>
+      <h1 class="boot-title">HELIOPAUSE: THE THREE GATES</h1>
+      <div id="boot-stage-text" class="boot-stage">INITIALIZING HANGAR BAY &amp; TIER-1 PBR VESSEL...</div>
+      <div class="boot-bar-track"><div id="boot-bar-fill" class="boot-bar-fill"></div></div>
+    </div>
+  </div>
+  <script>if (location.search.includes('shot=')) document.getElementById('boot-splash')?.remove();</script>
+
   <div id="webgl-root" aria-label="3D Space Exploration Viewport"></div>
   <div id="warp-flash" class="warp-flash"></div>
   <div id="screen-fade" class="screen-fade"></div>
   <div id="floating-callouts" class="floating-callouts"></div>
   <div id="top-guidance-banner" class="top-guidance-banner hidden"></div>
   <div id="cutscene-skip-hint" class="cutscene-skip-hint hidden">[长按 SPACE 跳过动画]</div>
+  <div id="observatory-badge" class="observatory-badge hidden">OBSERVATORY FREE-CAM · DRAG MOUSE TO ORBIT · WHEEL ZOOM · [P] RESTORE HUD</div>
   <div id="toast-stack" class="toast-stack"></div>
 
   <div id="hud-overlay" class="hud-overlay">
@@ -40,11 +52,12 @@
       </div>
       <div class="stats-grid">
         <div class="stat-box"><span class="stat-label">CREDITS</span><span id="hud-cr-value" class="stat-num accent-gold">160 CR</span></div>
-        <div class="stat-box"><span class="stat-label">SURVEY DATA</span><span id="hud-data-value" class="stat-num accent-cyan">120 TB</span></div>
+        <div class="stat-box"><span class="stat-label">SURVEY DATA</span><span id="hud-data-value" class="stat-num accent-cyan">240 TB</span></div>
         <div class="stat-box"><span class="stat-label">CARGO HOLD</span><span id="hud-cargo-value" class="stat-num">0 / 48 t</span></div>
         <div class="stat-box"><span class="stat-label">BANDWIDTH</span><span id="hud-bw-value" class="stat-num">65 / 70 Mb</span></div>
       </div>
       <div id="hud-status-pills" class="status-pills">
+        <span id="pill-freemode" class="pill pill-hidden">OPEN-HORIZON FREE EXPLORE</span>
         <span id="pill-drones" class="pill pill-dim">DRONES STANDBY [R]</span>
         <span id="pill-drift" class="pill pill-dim">NEWTONIAN INERTIA</span>
         <span id="pill-slingshot" class="pill pill-hidden">SLINGSHOT ×1.0</span>
@@ -57,6 +70,11 @@
         <span id="hud-drone-count" class="accent-cyan">0 / 4 ACTIVE</span>
       </div>
       <div id="hud-drone-target" class="drone-mini-target">STANDBY · PRESS [R] TO DEPLOY</div>
+    </section>
+
+    <section id="hud-codex-toast" class="hud-card hud-bottom-left hidden">
+      <div class="log-header"><span>CELESTIAL SURVEY CODEX</span><span id="hud-codex-count" class="accent-gold">1 MAPPED</span></div>
+      <div id="hud-codex-body" class="codex-mini-body"></div>
     </section>
 
     <section id="hud-radar-panel" class="hud-card hud-top-right">
@@ -83,11 +101,11 @@
         </div>
         <div class="throttle-cluster">
           <span id="hud-throttle-label">THR 0%</span>
-          <span id="hud-target-readout" class="target-readout">LMB FIRE/MINE · [G]+CLICK DRONE TARGET</span>
+          <span id="hud-target-readout" class="target-readout">LMB FIRE/MINE · [G]+CLICK DRONE · [P] FREE-CAM</span>
         </div>
       </div>
       <div class="controls-strip">
-        <span><b>W/S</b> Thrust</span><span><b>Mouse</b> 1:1 Aim</span><span><b>Wheel</b> Zoom</span><span><b>LMB</b> Weapon/Mine</span><span><b>R</b> Drones</span><span><b>G+Click</b> Assign</span><span><b>B</b> Overdrive</span><span><b>C</b> Drift</span><span><b>V</b> Bridge</span><span><b>F</b> Dock/Gate</span><span><b>M</b> 3D Chart</span><span><b>H</b> Help</span>
+        <span><b>W/S</b> Thrust</span><span><b>Mouse</b> Aim</span><span><b>LMB</b> Gun/Mine</span><span><b>R/G</b> Drones</span><span><b>B</b> Overdrive</span><span><b>C</b> Drift</span><span><b>V</b> Bridge</span><span><b>P</b> Cam</span><span><b>F</b> Survey</span><span><b>M</b> Chart</span><span><b>H</b> Help</span>
       </div>
     </section>
   </div>
@@ -104,20 +122,22 @@
       </div>
       <div class="station-wallet-bar">
         <span><b id="st-cr-val" class="accent-gold">160 CR</b></span>
-        <span><b id="st-tb-val" class="accent-cyan">120 TB</b></span>
+        <span><b id="st-tb-val" class="accent-cyan">240 TB</b></span>
         <span id="st-cargo-val">HOLD 0/48t</span>
       </div>
-      <div class="station-tabs">
-        <button class="st-tab active" data-tab="hangar">舰船 Hangar</button>
-        <button class="st-tab" data-tab="market">交易 Market</button>
-        <button class="st-tab" data-tab="fitting">装配 Fitting</button>
-        <button class="st-tab" data-tab="tech">科研 Tech</button>
+      <button id="btn-station-freemode" class="btn-mode-switch">模式：战役开拓 Campaign ⇄ 点击切换「无界自由探索」</button>
+      <div class="station-tabs station-tabs-5">
+        <button class="st-tab active" data-tab="hangar">舰船</button>
+        <button class="st-tab" data-tab="market">交易</button>
+        <button class="st-tab" data-tab="fitting">装配</button>
+        <button class="st-tab" data-tab="tech">科研</button>
+        <button class="st-tab" data-tab="codex">博物</button>
       </div>
       <div id="station-tab-body" class="station-tab-body"></div>
       <div class="station-hint-foot">拖拽旋转悬空飞船 · 滚轮缩放体验百米机库动态景深 (DOF)</div>
     </aside>
 
-    <!-- 3-Column Circular Ring 3D Fitting Window (visible when Fitting tab is selected) -->
+    <!-- 3-Column Circular Ring 3D Fitting Window -->
     <div id="fitting-overlay" class="fitting-overlay hidden">
       <div id="fitting-warehouse-col" class="fitting-col fitting-left">
         <div class="fitting-col-head">
@@ -136,11 +156,12 @@
 
       <div class="fitting-col fitting-right-stats">
         <div class="fitting-top-bar">
-          <div class="station-tabs fitting-tabs-mirror">
+          <div class="station-tabs station-tabs-5 fitting-tabs-mirror">
             <button class="st-tab" data-tab="hangar">舰船</button>
             <button class="st-tab" data-tab="market">交易</button>
             <button class="st-tab active" data-tab="fitting">装配</button>
             <button class="st-tab" data-tab="tech">科研</button>
+            <button class="st-tab" data-tab="codex">博物</button>
           </div>
           <button id="btn-undock-fit" class="btn-undock">[离站]</button>
         </div>
@@ -153,20 +174,20 @@
     <div class="briefing-dialog">
       <div class="modal-top">
         <div>
-          <div class="modal-kicker">DEEP-SPACE ASTROMETRIC &amp; INDUSTRIAL COMMAND · V3.0</div>
+          <div class="modal-kicker">DEEP-SPACE ASTROMETRIC &amp; OPEN-HORIZON COMMAND · V3.2</div>
           <h2 class="modal-title">HELIOPAUSE: THE THREE GATES — EXPEDITION BRIEFING</h2>
         </div>
-        <button id="btn-close-briefing" class="btn-primary">[SPACE / ENTER / H] LAUNCH EXPEDITION</button>
+        <button id="btn-close-briefing" class="btn-primary">[SPACE / ENTER / H] ENTER COMMAND</button>
       </div>
       <div class="briefing-grid">
-        <div class="briefing-step"><span class="step-badge">01 · 3D HANGAR, MARKET &amp; FREE MINER [F]</span><p>Press <b>[F]</b> near Meridian Ark for auto-guided docking into the 120m levitation hangar. Claim the <b>0 CR ESV EXCAVATOR</b> mining barge, sell sector ores for <b>Credits (CR)</b>, and fit drones on the circular 3D ring.</p></div>
-        <div class="briefing-step"><span class="step-badge gold">02 · 3D PARTICLE MINING &amp; HONEYCOMB SHIELD</span><p>Hold <b>LMB</b> on <b>ESV EXCAVATOR</b> to carve rich asteroid belts into real 3D ore chunks (<b>&lt;=30m</b> enters hold; releasing LMB scatters distant chunks!). Combat ships fire pulse cannons, phase lasers &amp; seeker missiles.</p></div>
-        <div class="briefing-step"><span class="step-badge">03 · 3-CLASS DRONES [R] &amp; [G + CLICK]</span><p>Press <b>[R]</b> to launch Mining (25Mb), Combat (15Mb) &amp; Repair (10Mb) drones; hold <b>[G] + Left Click</b> targets within <b>450m</b>. Repair sector relays to ignite colossal 260m Stargates!</p></div>
-        <div class="briefing-step"><span class="step-badge gold">04 · 1:1 DIRECT AIM, ZOOM &amp; 3D STAR-CHART [M]</span><p>1:1 crisp mouse aiming with zero pitch drift, <b>Mouse Wheel</b> zoom across space &amp; hangar DOF, <b>[B]</b> 3.4× Overdrive contrails, and interactive 3D rotatable <b>[M]</b> Star-Chart.</p></div>
+        <div class="briefing-step"><span class="step-badge">01 · 3D HANGAR, MARKET &amp; FREE MINER [F]</span><p>Auto-guided docking into the 184m levitation hangar. Claim the <b>0 CR ESV EXCAVATOR</b> mining barge, trade sector ores for <b>Credits (CR)</b>, and drag-and-drop drones on the circular 3D ring.</p></div>
+        <div class="briefing-step"><span class="step-badge gold">02 · DUAL-BEAM 3D MINING &amp; LOCALIZED SHIELD</span><p>Hold <b>LMB</b> on <b>ESV EXCAVATOR</b> to carve rich asteroid veins into tumbling 3D ore chunks (<b>&lt;=30m</b> enters hold). Localized pale-gold hexagonal honeycomb shields flare on impact.</p></div>
+        <div class="briefing-step"><span class="step-badge">03 · 3-CLASS DRONES [R] &amp; [G + CLICK]</span><p>Launch Mining (25Mb), Combat (15Mb) &amp; Repair (10Mb) drones via <b>[R]</b>; hold <b>[G] + Left Click</b> targets within <b>450m</b>. Repair relays to ignite 260m Stargates!</p></div>
+        <div class="briefing-step gold"><span class="step-badge gold">04 · OPEN-HORIZON FREE EXPLORATION &amp; [P] CAM</span><p>Unlock or toggle <b>Free Exploration Mode</b> in Hangar / <b>[M]</b> Star-Chart to access all 4 ships, peaceful survey, <b>Uncharted Frontier Sector IV+</b> jumps, <b>Spectral Survey Codex</b>, and <b>[P]</b> Observatory Free-Cam.</p></div>
       </div>
       <div class="briefing-keys">
-        <div class="key-row"><span><kbd>W / S</kbd> Thrust / Retro-Brake</span><span><kbd>Mouse + A/D/Q/E</kbd> Direct 1:1 Aim</span><span><kbd>LMB</kbd> Primary Gun / Mining Beam</span><span><kbd>R</kbd> Deploy Drones</span><span><kbd>G + LMB</kbd> Target (&lt;=450m)</span></div>
-        <div class="key-row"><span><kbd>Wheel</kbd> Camera Zoom</span><span><kbd>B</kbd> 3.4× Overdrive</span><span><kbd>C</kbd> 0.0 Drift</span><span><kbd>V</kbd> 3D Cockpit</span><span><kbd>F</kbd> Dock / Relay / Gate</span><span><kbd>M</kbd> 3D Star-Chart</span></div>
+        <div class="key-row"><span><kbd>W / S</kbd> Thrust / Retro-Brake</span><span><kbd>Mouse + A/D/Q/E</kbd> Direct 1:1 Aim</span><span><kbd>LMB</kbd> Gun / Mining Beam</span><span><kbd>R</kbd> Drones</span><span><kbd>G + LMB</kbd> Target (&lt;=450m)</span></div>
+        <div class="key-row"><span><kbd>Wheel</kbd> Zoom</span><span><kbd>B</kbd> 3.4× Overdrive</span><span><kbd>C</kbd> 0.0 Drift</span><span><kbd>V</kbd> 3D Bridge</span><span><kbd>P</kbd> Observatory Cam</span><span><kbd>F</kbd> Dock / Survey</span><span><kbd>M</kbd> 3D Chart</span></div>
       </div>
     </div>
   </div>
@@ -176,11 +197,12 @@
       <div class="starchart-header">
         <div>
           <span class="modal-kicker">3D HOLOGRAPHIC ASTROMETRIC CONSOLE · DRAG TO ROTATE · WHEEL TO ZOOM</span>
-          <h2 class="modal-title">THREE-SECTOR 3D INTERACTIVE STARGATE &amp; BELT NAV-CHART</h2>
+          <h2 class="modal-title">THREE-SECTOR &amp; UNCHARTED FRONTIER 3D NAV-CHART</h2>
         </div>
         <div class="starchart-controls">
-          <span id="starchart-summary" class="accent-cyan">DRAG TO ORBIT 3D CHART · CLICK SITE TO LOCK BEACON</span>
-          <button id="btn-close-chart" class="btn-primary">[M / ESC] RETURN TO COCKPIT</button>
+          <button id="btn-chart-freemode" class="btn-small">模式：战役开拓 ⇄ 自由科考</button>
+          <button id="btn-jump-frontier" class="btn-small gold">★ 跃迁未知深空边疆 (Sector IV+)</button>
+          <button id="btn-close-chart" class="btn-primary">[M / ESC] RETURN</button>
         </div>
       </div>
       <canvas id="starchart-canvas" width="1180" height="650"></canvas>

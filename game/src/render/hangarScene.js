@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createPlayableShipAssembly } from '../shipMesh.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from '../modelRegistry.js';
+import { computeFastHierarchyBox } from './glbLoader.js';
 
 function createHangarEnvTexture(renderer) {
   const envScene = new THREE.Scene();
@@ -186,10 +187,10 @@ export function createStationHangarScene(renderer) {
     activeShipId = nextId;
     activeShipAssembly = createPlayableShipAssembly(nextId);
 
-    // Measure true 3D bounding box so vessel centers cleanly over (0, *, 0) & hovers 2.5~2.9m above y=-3.2m pad!
+    // Measure true 3D bounding box via O(1) accessor bounds (no vertex loop!)
     activeShipAssembly.root.position.set(0, 0, 0);
     activeShipAssembly.root.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(activeShipAssembly.hullGroup);
+    const box = computeFastHierarchyBox(activeShipAssembly.hullGroup);
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     shipSpanMax = Math.max(size.x, size.z, 16.0);

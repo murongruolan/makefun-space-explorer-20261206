@@ -149,6 +149,13 @@ export async function parseBinaryGlbBuffer(arrayBuffer) {
       if (attrs.POSITION !== undefined) {
         const p = readAccessorArray(jsonChunk, binBuffer, attrs.POSITION);
         geo.setAttribute('position', new THREE.BufferAttribute(p.array, p.comps));
+        const posAcc = jsonChunk.accessors[attrs.POSITION];
+        if (posAcc?.min?.length >= 3 && posAcc?.max?.length >= 3) {
+          geo.boundingBox = new THREE.Box3(
+            new THREE.Vector3(posAcc.min[0], posAcc.min[1], posAcc.min[2]),
+            new THREE.Vector3(posAcc.max[0], posAcc.max[1], posAcc.max[2])
+          );
+        }
       }
       if (attrs.NORMAL !== undefined) {
         const n = readAccessorArray(jsonChunk, binBuffer, attrs.NORMAL);
@@ -199,4 +206,23 @@ export async function loadLocalBinaryGlb(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`GLB HTTP ${res.status}`);
   return parseBinaryGlbBuffer(await res.arrayBuffer());
+}
+
+// Fast O(meshes) hierarchy bounding-box reader using glTF accessor min/max instead of O(vertices) Box3.setFromObject!
+const tmpSubBox = new THREE.Box3();
+export function computeFastHierarchyBox(rootObj) {
+  rootObj.updateMatrixWorld(true);
+  const totalBox = new THREE.Box3();
+  let foundMesh = false;
+  rootObj.traverse((node) => {
+    if (!node.isMesh || !node.geometry) return;
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    if (node.geometry.boundingBox && !node.geometry.boundingBox.isEmpty()) {
+      tmpSubBox.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
+      totalBox.union(tmpSubBox);
+      foundMesh = true;
+    }
+  });
+  if (!foundMesh) totalBox.setFromObject(rootObj);
+  return totalBox;
 }

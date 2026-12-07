@@ -3,11 +3,13 @@ import { PLAYABLE_SHIPS, SHIP_UPGRADES, STAR_SECTORS } from './config.js';
 import { createSeededRng, fbmNoise2D } from './rng.js';
 import { generateStarSectorLayout } from './sectorGen.js';
 import { TOTAL_DISCOVERY_SITES } from './discoveries.js';
+import { generateUnchartedFrontierSector } from './gameplay/freeExploration.js';
 
 const chartBackdropCache = new Map();
 
 function getNebulaChartBackdrop(w, h, sectorIndex, seed) {
-  const key = `${w}x${h}_${sectorIndex}`;
+  const palIdx = ((sectorIndex % 3) + 3) % 3;
+  const key = `${w}x${h}_${palIdx}`;
   if (chartBackdropCache.has(key)) return chartBackdropCache.get(key);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'), img = g.createImageData(w, h);
@@ -15,7 +17,7 @@ function getNebulaChartBackdrop(w, h, sectorIndex, seed) {
     [[2, 5, 10], [16, 48, 70], [28, 78, 102]],
     [[4, 2, 8], [40, 18, 64], [74, 34, 90]],
     [[6, 3, 2], [56, 24, 12], [92, 46, 20]],
-  ][sectorIndex] || [[2, 5, 10], [16, 48, 70], [28, 78, 102]];
+  ][palIdx] || [[2, 5, 10], [16, 48, 70], [28, 78, 102]];
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -107,6 +109,7 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
 
   return {
     get isOpen() { return open; },
+    get inspectedSector() { return inspectedSector; },
     setInspectedSector(idx) { inspectedSector = idx; },
     setViewAngles(yaw, pitch, zoom = 1.08) { rotYaw = yaw; rotPitch = pitch; zoomScale = zoom; },
     toggle(forceState, currentSector = 0) {
@@ -129,24 +132,37 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         ctx.fillText(str, x, y);
       };
 
-      // Top 3-Sector Conduit Selector Tabs
-      const tabCenters = [188, 434, 680], tabY = 48;
+      // Top 4-Sector Conduit Selector Tabs (Sectors I-III + Uncharted Frontier Sector IV+)
+      const tabCenters = [136, 340, 544, 748], tabY = 48;
       ctx.strokeStyle = 'rgba(111, 216, 230, 0.45)';
       ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
-      ctx.beginPath(); ctx.moveTo(tabCenters[0], tabY); ctx.lineTo(tabCenters[2], tabY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tabCenters[0], tabY); ctx.lineTo(tabCenters[3], tabY); ctx.stroke();
       ctx.setLineDash([]);
       ctx.textAlign = 'center';
 
-      for (let i = 0; i < STAR_SECTORS.length; i++) {
-        const s = STAR_SECTORS[i], cx = tabCenters[i];
-        const isInspected = inspectedSector === i, isHere = campaign.currentSector === i;
-        ctx.fillStyle = isInspected ? 'rgba(16, 42, 62, 0.90)' : 'rgba(6, 12, 20, 0.84)';
-        ctx.strokeStyle = isInspected ? '#6fd8e6' : isHere ? '#f2b45a' : 'rgba(180, 210, 235, 0.25)';
-        ctx.lineWidth = isInspected ? 1.6 : 1;
-        ctx.beginPath(); ctx.roundRect(cx - 110, tabY - 27, 220, 54, 3); ctx.fill(); ctx.stroke();
-        drawLabel(`SECTOR ${i + 1} · ${s.shortName}`, cx, tabY - 5, '#e8eef5', 11.5);
-        drawLabel(`${s.dataMultiplier.toFixed(1)}× DATA${isHere ? ' · VESSEL HERE' : ' · STARGATE'}`, cx, tabY + 13, isHere ? '#6fd8e6' : '#f2b45a', 10);
-        clickTargets.push({ kind: 'sector_tab', sectorIndex: i, x: cx, y: tabY, r: 92 });
+      for (let i = 0; i < 4; i++) {
+        const cx = tabCenters[i];
+        if (i < 3) {
+          const s = STAR_SECTORS[i];
+          const isInspected = inspectedSector === i, isHere = campaign.currentSector === i;
+          ctx.fillStyle = isInspected ? 'rgba(16, 42, 62, 0.90)' : 'rgba(6, 12, 20, 0.84)';
+          ctx.strokeStyle = isInspected ? '#6fd8e6' : isHere ? '#f2b45a' : 'rgba(180, 210, 235, 0.25)';
+          ctx.lineWidth = isInspected ? 1.6 : 1;
+          ctx.beginPath(); ctx.roundRect(cx - 94, tabY - 26, 188, 52, 3); ctx.fill(); ctx.stroke();
+          drawLabel(`SECTOR ${i + 1} · ${s.shortName}`, cx, tabY - 5, '#e8eef5', 10.5);
+          drawLabel(`${s.dataMultiplier.toFixed(1)}× DATA${isHere ? ' · HERE' : ''}`, cx, tabY + 13, isHere ? '#6fd8e6' : '#f2b45a', 9.5);
+          clickTargets.push({ kind: 'sector_tab', sectorIndex: i, x: cx, y: tabY, r: 84 });
+        } else {
+          const fIdx = Math.max(3, inspectedSector >= 3 ? inspectedSector : (campaign.nextFrontierIndex || 3));
+          const isInspected = inspectedSector >= 3, isHere = campaign.currentSector >= 3;
+          ctx.fillStyle = isInspected ? 'rgba(20, 52, 48, 0.92)' : 'rgba(8, 18, 22, 0.86)';
+          ctx.strokeStyle = isInspected ? '#7af5c8' : '#f2b45a';
+          ctx.lineWidth = isInspected ? 1.6 : 1.1;
+          ctx.beginPath(); ctx.roundRect(cx - 94, tabY - 26, 188, 52, 3); ctx.fill(); ctx.stroke();
+          drawLabel(`FRONTIER S-${fIdx + 1} · UNCHARTED`, cx, tabY - 5, '#9effdf', 10.5);
+          drawLabel(campaign.freeExplorationMode ? '4.0×+ · FREE EXPLORE' : 'CLICK TO PREVIEW', cx, tabY + 13, '#f2b45a', 9.5);
+          clickTargets.push({ kind: 'sector_tab', sectorIndex: fIdx, x: cx, y: tabY, r: 84 });
+        }
       }
 
       // 3D Holographic Viewport Frame
@@ -184,7 +200,9 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
 
       const viewLayout = inspectedSector === campaign.currentSector
         ? sectorRuntime.layout
-        : generateStarSectorLayout(inspectedSector, seed, campaign);
+        : (inspectedSector >= 3
+          ? generateUnchartedFrontierSector(inspectedSector, seed, campaign)
+          : generateStarSectorLayout(inspectedSector, seed, campaign));
 
       ctx.save();
       ctx.beginPath(); ctx.rect(mapX + 2, mapY + 2, mapW - 4, mapH - 4); ctx.clip();
@@ -453,9 +471,14 @@ export function createTacticalStarChartController(canvasEl, modalEl, hudOverlayE
         drawLabel(`${has ? '✔' : '○'} ${u.name} (${u.costTB} TB)`, sideX + 16, curY, has ? '#6fd8e6' : '#8fa3b8', 10.5);
         curY += 18;
       });
+      const codexCount = campaign.celestialCodex ? campaign.celestialCodex.size : 0;
       if (campaign.waypointTarget) {
-        drawLabel(`BEACON: ${campaign.waypointTarget.name.slice(0, 32)}`, sideX + 14, mapY + mapH - 12, '#f2b45a', 10.5);
+        drawLabel(`BEACON: ${campaign.waypointTarget.name.slice(0, 30)}`, sideX + 14, mapY + mapH - 28, '#f2b45a', 10.2);
       }
+      drawLabel(
+        `SURVEY CODEX: ${codexCount} SPECTRA · ${campaign.freeExplorationMode ? 'FREE EXPLORE ON' : 'CAMPAIGN MODE'}`,
+        sideX + 14, mapY + mapH - 11, '#7af5c8', 10.2
+      );
 
       // Bottom Protocol Strip
       const barY = mapY + mapH + 10, barW = w - 38, barH = 34;

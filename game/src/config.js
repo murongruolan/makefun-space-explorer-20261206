@@ -10,7 +10,7 @@ export const GAME_CONFIG = {
 export const ORE_TYPES = {
   cryo_ore: { id: 'cryo_ore', name: '冰晶矿 · Cryo-Ice Ore', shortName: 'Cryo-Ice Ore', sectorIndex: 0, priceCR: 15, unitPrice: 15, color: 0x58ccff },
   amethyst_ore: { id: 'amethyst_ore', name: '紫晶矿 · Amethyst Ore', shortName: 'Amethyst Ore', sectorIndex: 1, priceCR: 38, unitPrice: 38, color: 0xc866ff },
-  amber_ore: { id: 'amber_ore', name: '琥珀神矿 · Helios God-Ore', shortName: 'Helios God-Ore', sectorIndex: 2, priceCR: 85, unitPrice: 85, color: 0xffaa38 },
+  amber_ore: { id: 'amber_ore', name: '琥珀金矿 · Helios Gold-Ore', shortName: 'Helios Gold-Ore', sectorIndex: 2, priceCR: 85, unitPrice: 85, color: 0xffaa38 },
 };
 
 export const DRONE_TYPES = {

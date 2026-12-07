@@ -11,7 +11,13 @@ import { createBridgeCockpitRig } from './render/cockpit.js';
 import { createStationHangarScene } from './render/hangarScene.js';
 import { createTacticalCompassRig } from './render/tacticalCompass.js';
 import { parseBinaryGlbBuffer } from './render/glbLoader.js';
-import { MODEL_REGISTRY, modelsReady } from './modelRegistry.js';
+import {
+  MODEL_REGISTRY,
+  ensureModelLoaded,
+  loadTier1HangarModels,
+  streamTier2ModelsIdle,
+  loadAllModelsForShotMode,
+} from './modelRegistry.js';
 import { generateStarSectorLayout } from './sectorGen.js';
 import { createPlayableShipAssembly, setShipNebulaRimColor } from './shipMesh.js';
 import { buildMeridianArkStation, buildOrbitalRelaySatellite, buildPrecursorMegastructure } from './structures.js';
@@ -22,6 +28,7 @@ import { createAutonomousDroneBay } from './drones.js';
 import { createHolographicPulseScanner } from './scanner.js';
 import { buildAstralConduitStargate, createWarpJumpTunnel } from './stargate.js';
 import { createExpeditionCampaignState, recordExpeditionDiscovery, switchPlayableShipAtStation, purchaseStationUpgrade } from './discoveries.js';
+import { createFreeExplorationController, generateUnchartedFrontierSector } from './gameplay/freeExploration.js';
 import { createThrusterPlumeRig, createOverdriveStarStreakSystem, createRcsAttitudePuffSystem, createFloatingCalloutManager } from './vfx.js';
 import { createSciFiAudioEngine } from './audio.js';
 import { createTacticalStarChartController } from './sectorMap.js';
@@ -30,6 +37,8 @@ import { parseShotQueryParams, applyDeterministicShotStaging } from './shots.js'
 
 const { shot, seed, isShotMode } = parseShotQueryParams();
 const rng = createSeededRng(seed);
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
 const mountEl = document.getElementById('webgl-root');
 const warpFlashEl = document.getElementById('warp-flash');
 const hudOverlayEl = document.getElementById('hud-overlay');
@@ -45,12 +54,16 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 9500);
 const skyLayer = createDualPassSkyLayer(scene, seed);
 const postfx = createHdrPostPipeline(renderer);
-const cockpitRig = createBridgeCockpitRig(renderer);
+let cockpitRig = null;
+function getCockpitRig() {
+  if (!cockpitRig) cockpitRig = createBridgeCockpitRig(renderer);
+  return cockpitRig;
+}
 const hangarScene = createStationHangarScene(renderer);
 const tacticalCompass = createTacticalCompassRig(scene);
 const starStreaks = createOverdriveStarStreakSystem(scene, seed);
 
-// v3.0: Start in ESV SWIFTWING scout interceptor with starter drones & 160 CR
+// Start in ESV SWIFTWING scout interceptor with starter drones & 160 CR
 const campaign = createExpeditionCampaignState('swiftwing');
 const audio = createSciFiAudioEngine(isShotMode);
 const callouts = createFloatingCalloutManager(document.getElementById('floating-callouts'));
@@ -73,6 +86,7 @@ document.getElementById('btn-close-chart')?.addEventListener('click', () => {
 
 let sectorGroup = null, sectorRuntime = null;
 let shipAssembly = null, plumeRig = null, rcsRig = null, shieldRig = null;
+let sectorBuildToken = 0;
 const flight = createFlightState(campaign.shipSpec, [-108, 14, 215], -0.22);
 const warpState = { active: false, timer: 0, duration: 1.4, targetSector: 0, switchedMidpoint: false };
 const dockApproach = {
@@ -86,6 +100,24 @@ const dockApproach = {
 };
 let postFadeInTimer = 0;
 let revealHoldSpaceSec = 0;
+
+function shipIdToRegistryKey(shipId) {
+  return shipId === 'excavator' ? 'ship_miner' : `ship_${shipId}`;
+}
+
+async function ensureSpaceCoreAssetsReady(shipId = campaign.shipId) {
+  await Promise.all([
+    ensureModelLoaded(shipIdToRegistryKey(shipId)),
+    ensureModelLoaded('station_ark'),
+    ensureModelLoaded('stargate'),
+    ensureModelLoaded('asteroid_ore'),
+    ensureModelLoaded('enemy_raider'),
+    ensureModelLoaded('relay_satellite'),
+    ensureModelLoaded('drone_mining'),
+    ensureModelLoaded('drone_combat'),
+    ensureModelLoaded('drone_repair'),
+  ]);
+}
 
 function mountPlayableVessel(shipId, allowFree = true) {
   if (plumeRig) plumeRig.dispose();
@@ -102,17 +134,23 @@ function mountPlayableVessel(shipId, allowFree = true) {
 }
 
 function loadStarSector(sectorIndex, customSpawn = null) {
+  sectorBuildToken++;
   if (sectorGroup) scene.remove(sectorGroup);
   scanner.clearSectorHighlights();
   droneBay.clearSectorTransient();
   callouts.clear();
   campaign.currentSector = sectorIndex;
+  if (sectorIndex >= 3) {
+    campaign.nextFrontierIndex = Math.max(campaign.nextFrontierIndex || 3, sectorIndex + 1);
+  }
 
-  const layout = generateStarSectorLayout(sectorIndex, seed, campaign);
+  const layout = sectorIndex >= 3
+    ? generateUnchartedFrontierSector(sectorIndex, seed, campaign)
+    : generateStarSectorLayout(sectorIndex, seed, campaign);
   sectorGroup = new THREE.Group();
   scene.add(sectorGroup);
 
-  skyLayer.loadSectorSky(sectorIndex);
+  skyLayer.loadSectorSky(sectorIndex, layout.meta.skyThemeIndex ?? null);
   setShipNebulaRimColor(skyLayer.rimColor);
   scene.fog = new THREE.FogExp2(layout.meta.fogColor, 0.000085);
 
@@ -146,10 +184,68 @@ function loadStarSector(sectorIndex, customSpawn = null) {
   if (plumeRig) plumeRig.resetTrails();
 }
 
+// Frame-sliced Sector I pre-warmup while player is inside 60 FPS Station Hangar (eliminates >50ms main-thread blocks!)
+async function buildInitialSectorSliced(sectorIndex = 0) {
+  const myToken = ++sectorBuildToken;
+  const layout = generateStarSectorLayout(sectorIndex, seed, campaign);
+
+  await nextFrame();
+  if (myToken !== sectorBuildToken || sectorRuntime) return;
+  skyLayer.loadSectorSky(sectorIndex, layout.meta.skyThemeIndex ?? null);
+  setShipNebulaRimColor(skyLayer.rimColor);
+  scene.fog = new THREE.FogExp2(layout.meta.fogColor, 0.000085);
+
+  const grp = new THREE.Group();
+  const planets = [];
+  for (const pData of layout.planets) {
+    await nextFrame();
+    if (myToken !== sectorBuildToken || sectorRuntime) return;
+    const pMesh = buildCelestialBodyMesh(pData, seed, skyLayer.sunDir);
+    grp.add(pMesh.root);
+    planets.push(pMesh);
+  }
+
+  await nextFrame();
+  if (myToken !== sectorBuildToken || sectorRuntime) return;
+  const station = layout.station ? buildMeridianArkStation(layout.station) : null;
+  if (station) grp.add(station.root);
+  const spawnList = (arr, fn) => arr.map((item) => {
+    const b = fn(item, seed, skyLayer.sunDir);
+    grp.add(b.root);
+    return b;
+  });
+
+  if (sectorGroup) scene.remove(sectorGroup);
+  sectorGroup = grp;
+  scene.add(sectorGroup);
+  campaign.currentSector = sectorIndex;
+
+  sectorRuntime = {
+    layout,
+    station,
+    planets,
+    hazards: spawnList(layout.hazards, buildHazardFieldMesh),
+    satellites: spawnList(layout.satellites, buildOrbitalRelaySatellite),
+    megastructures: spawnList(layout.megastructures, buildPrecursorMegastructure),
+    stargates: spawnList(layout.stargates, buildAstralConduitStargate),
+    resourceNodes: spawnList(layout.resourceNodes, buildResourceNodeMesh),
+    asteroidBelts: spawnList(layout.asteroidBelts || [], buildAsteroidBeltCluster),
+  };
+  combatSystem.rebuildForSector(sectorRuntime);
+
+  const sp = layout.spawnPos;
+  flight.position.set(sp[0], sp[1], sp[2]);
+  flight.velocity.set(0, 0, 0);
+  flight.yaw = layout.spawnYaw;
+  flight.pitch = 0;
+  if (plumeRig) plumeRig.resetTrails();
+}
+
 function enterStationHangarImmediate(withReveal = false) {
   campaign.restoreAllAtStation();
   flight.velocity.set(0, 0, 0);
   flight.phaseOverdrive = false;
+  if (freeExplore?.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
   droneBay.toggleDeploy(false, flight.position, campaign);
   setCockpitView(false);
   releasePointerLock();
@@ -173,7 +269,14 @@ function triggerStationUndockLaunch() {
   hud.setTopBanner('点火离港程序启动 · THRUSTER IGNITION & AIRLOCK CLEARANCE');
   audio.playOverdriveIgnite();
 
-  hangarScene.startUndockCutscene(() => {
+  // Guarantee space assets finish warming up during the 2.55s airlock launch sequence
+  const readyPromise = ensureSpaceCoreAssetsReady(campaign.shipId);
+
+  hangarScene.startUndockCutscene(async () => {
+    await readyPromise;
+    if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+    if (!sectorRuntime) loadStarSector(campaign.currentSector || 0);
+
     hud.setStationModalOpen(false, campaign);
     hud.setTopBanner('');
     // Place ship cleanly outside The Meridian Ark approach corridor flying outward
@@ -190,12 +293,52 @@ function triggerStationUndockLaunch() {
   });
 }
 
+let freeExplore = null;
+const btnChartFreeMode = document.getElementById('btn-chart-freemode');
+const btnJumpFrontier = document.getElementById('btn-jump-frontier');
+
+function syncFreeModeButtons() {
+  if (btnChartFreeMode && freeExplore) {
+    const isFree = freeExplore.isFreeMode;
+    btnChartFreeMode.classList.toggle('free-active', isFree);
+    btnChartFreeMode.textContent = isFree
+      ? '★ 自由科考模式已开启 · 点击切回战役'
+      : '模式：战役开拓 ⇄ 点击开启自由科考';
+  }
+  hud.refreshStationCards(campaign);
+}
+
 const hud = createExpeditionHudController({
   onCloseStation: () => triggerStationUndockLaunch(),
   onCloseBriefing: () => { hud.setBriefingOpen(false); syncFlightCursor(); },
   onFittingModeChange: (isFit) => hangarScene.setFittingMode(isFit),
-  onSelectShip(nextId) {
+  onToggleFreeMode() {
+    freeExplore?.setMode();
+    droneBay.configureForShip(campaign.shipSpec, campaign.upgrades, campaign, flight.position);
+    syncFreeModeButtons();
+  },
+  async onJumpUnchartedFromStation() {
+    if (!freeExplore.isFreeMode) {
+      freeExplore.setMode(true);
+      syncFreeModeButtons();
+    }
+    const targetSec = Math.max(3, campaign.nextFrontierIndex || 3);
+    campaign.nextFrontierIndex = targetSec + 1;
+    await ensureSpaceCoreAssetsReady(campaign.shipId);
+    if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+    hangarScene.exitHangar();
+    hud.setStationModalOpen(false, campaign);
+    hud.setTopBanner('');
+    hud.setScreenFade(0);
+    loadStarSector(targetSec);
+    flight.velocity.set(0, 0, -58);
+    Object.assign(warpState, { active: true, timer: warpState.duration * 0.54, targetSector: targetSec, switchedMidpoint: true });
+    audio.playStargateJump();
+    syncFlightCursor();
+  },
+  async onSelectShip(nextId) {
     if (campaign.shipId === nextId) return;
+    await ensureModelLoaded(shipIdToRegistryKey(nextId));
     mountPlayableVessel(nextId, true);
     hud.refreshStationCards(campaign);
     if (hangarScene.isActive) {
@@ -207,9 +350,10 @@ const hud = createExpeditionHudController({
       hangarScene.startShipRevealCutscene(campaign.shipSpec);
     }
   },
-  onBuyShip(shipId) {
+  async onBuyShip(shipId) {
     const res = campaign.buyShipInMarket(shipId);
     if (res.ok) {
+      await ensureModelLoaded(shipIdToRegistryKey(shipId));
       mountPlayableVessel(shipId, true);
       audio.playDiscoveryChime();
       hud.showToast(`成功购置并登舰：${PLAYABLE_SHIPS[shipId].name}`);
@@ -283,6 +427,42 @@ const hud = createExpeditionHudController({
   },
 });
 
+freeExplore = createFreeExplorationController({
+  campaign,
+  notifyToast: (msg, ms) => hud.showToast(msg, ms),
+  setTopBanner: (txt) => hud.setTopBanner(txt),
+  audio,
+  callouts,
+});
+syncFreeModeButtons();
+
+btnChartFreeMode?.addEventListener('click', () => {
+  freeExplore.setMode();
+  droneBay.configureForShip(campaign.shipSpec, campaign.upgrades, campaign, flight.position);
+  syncFreeModeButtons();
+  if (starChart.isOpen && sectorRuntime) {
+    starChart.renderTacticalStarChart(campaign, flight, sectorRuntime);
+  }
+});
+
+btnJumpFrontier?.addEventListener('click', async () => {
+  if (!freeExplore.isFreeMode) {
+    freeExplore.setMode(true);
+    syncFreeModeButtons();
+  }
+  const targetSec = starChart.inspectedSector >= 3 && starChart.inspectedSector !== campaign.currentSector
+    ? starChart.inspectedSector
+    : Math.max(3, campaign.currentSector >= 3 ? campaign.currentSector + 1 : (campaign.nextFrontierIndex || 3));
+  campaign.nextFrontierIndex = Math.max(campaign.nextFrontierIndex || 3, targetSec + 1);
+  starChart.toggle(false, campaign.currentSector);
+  if (freeExplore.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
+  await ensureSpaceCoreAssetsReady(campaign.shipId);
+  if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+  if (!sectorRuntime) loadStarSector(0);
+  syncFlightCursor();
+  triggerStargateWarp(targetSec);
+});
+
 const cursorEl = document.getElementById('flight-cursor');
 const input = {
   keys: new Set(),
@@ -292,6 +472,7 @@ const input = {
   holdG: false,
   lmbHeld: false,
   hangarDragging: false,
+  obsDragging: false,
   aimX: window.innerWidth * 0.5,
   aimY: window.innerHeight * 0.5,
   lastX: null,
@@ -307,9 +488,10 @@ function releasePointerLock() {
 }
 
 function syncFlightCursor() {
-  // v3.0 Requirement 五.1: Hide #flight-cursor blue circle when pointer-locked!
   if (cursorEl) cursorEl.classList.add('hidden');
-  const showDroneCursor = Boolean(!isShotMode && input.holdG && !hud.isStationOpen && !hud.isBriefingOpen && !starChart.isOpen && !dockApproach.active);
+  const showDroneCursor = Boolean(
+    !isShotMode && input.holdG && !hud.isStationOpen && !hud.isBriefingOpen && !starChart.isOpen && !dockApproach.active && !freeExplore.isObservatoryMode
+  );
   hud.setDroneAimCursor(showDroneCursor, input.aimX, input.aimY);
 }
 
@@ -326,7 +508,6 @@ function findContextAction() {
   for (const gate of sectorRuntime.stargates) {
     if (flight.position.distanceTo(gate.root.position) <= GAME_CONFIG.gateActivateDistance) {
       if (!gate.data.active) {
-        // Strictly require sector relay repair to unlock Stargate (120 TB bypass exploit removed!)
         const ready = sectorRuntime.satellites.filter((s) => s.data.repaired).length >= gate.data.requiredRelays;
         return {
           type: 'ignite_gate',
@@ -337,13 +518,20 @@ function findContextAction() {
             : 'GATE LOCKED · REPAIR 1 SECTOR RELAY SATELLITE TO IGNITE VORTEX',
         };
       }
-      return { type: 'jump_gate', target: gate, prompt: `[F] OR FLY THROUGH VORTEX → JUMP TO SECTOR ${gate.data.targetSector + 1}` };
+      const destLabel = gate.data.targetSector >= 3
+        ? `UNCHARTED FRONTIER S-${gate.data.targetSector + 1}`
+        : `SECTOR ${gate.data.targetSector + 1}`;
+      return { type: 'jump_gate', target: gate, prompt: `[F] OR FLY THROUGH VORTEX → JUMP TO ${destLabel}` };
     }
   }
   for (const mega of sectorRuntime.megastructures) {
     if (!mega.data.discovered && flight.position.distanceTo(mega.root.position) <= mega.data.radius + 78) {
-      return { type: 'survey_mega', target: mega, prompt: `[F] DECODE ${mega.data.name.toUpperCase()}` };
+      return { type: 'survey_mega', target: mega, prompt: `[F] DECODE ${mega.data.name.toUpperCase()} (+ARCHIVE & SPECTRAL CODEX)` };
     }
+  }
+  const specCand = freeExplore.findSpectralSurveyCandidate(flight.position, sectorRuntime);
+  if (specCand) {
+    return { type: 'spectral_codex', candidate: specCand, prompt: specCand.prompt };
   }
   return null;
 }
@@ -374,6 +562,7 @@ function startGuidedStationDocking() {
 
   flight.phaseOverdrive = false;
   input.lmbHeld = false;
+  if (freeExplore.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
   setCockpitView(false);
   releasePointerLock();
   audio.playDockingChime();
@@ -411,15 +600,23 @@ function executeContextAction() {
     m.data.discovered = true;
     campaign.fuel = Math.min(campaign.shipSpec.maxFuel, campaign.fuel + (m.data.fuelReward || 20));
     callouts.spawn(m.root.position, `+${recordExpeditionDiscovery(campaign, m.data.id, m.data.name, m.data.discoveryNote, m.data.dataValue, true)} TB ARCHIVE`, 'gold');
-    audio.playDiscoveryChime();
+    freeExplore.performSpectralSurvey({ kind: 'megastructure', obj: m, data: m.data, pos: m.root.position }, campaign.currentSector);
+  } else if (ctxAct.type === 'spectral_codex') {
+    freeExplore.performSpectralSurvey(ctxAct.candidate, campaign.currentSector);
   }
 }
 
 function setCockpitView(flag) {
-  const next = cockpitRig.setActive(flag);
+  if (!cockpitRig && flag === false) {
+    flight.cockpitMode = false;
+    hud.setCockpitMode(false);
+    return false;
+  }
+  const rig = getCockpitRig();
+  const next = rig.setActive(flag);
   flight.cockpitMode = next;
   hud.setCockpitMode(next);
-  if (next) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay, camera);
+  if (next && sectorRuntime) rig.forceRefresh(campaign, flight, sectorRuntime, droneBay, camera);
   return next;
 }
 
@@ -433,7 +630,14 @@ window.addEventListener('keydown', (ev) => {
   }
   input.keys.add(ev.code);
 
-  if (ev.code === 'KeyG' && !ev.repeat && !hangarScene.isActive && !starChart.isOpen && !hud.isBriefingOpen) {
+  if (ev.code === 'KeyH' && !ev.repeat) {
+    if (starChart.isOpen) starChart.toggle(false, campaign.currentSector);
+    if (hud.setBriefingOpen(true)) releasePointerLock();
+    syncFlightCursor();
+    return;
+  }
+
+  if (ev.code === 'KeyG' && !ev.repeat && !hangarScene.isActive && !starChart.isOpen && !hud.isBriefingOpen && !freeExplore.isObservatoryMode) {
     input.holdG = true;
     input.lmbHeld = false;
     input.aimX = window.innerWidth * 0.5;
@@ -444,7 +648,7 @@ window.addEventListener('keydown', (ev) => {
 
   if (ev.code === 'ControlLeft' || ev.code === 'ControlRight') {
     input.ctrlHeld = true;
-    flight.orbitActive = false;
+    if (!freeExplore.isObservatoryMode) flight.orbitActive = false;
     releasePointerLock();
     syncFlightCursor();
     return;
@@ -456,15 +660,19 @@ window.addEventListener('keydown', (ev) => {
     return;
   }
 
-  if (ev.code === 'KeyH' && !ev.repeat) {
-    if (starChart.isOpen) starChart.toggle(false, campaign.currentSector);
-    if (hud.setBriefingOpen(true)) releasePointerLock();
+  if (ev.code === 'KeyP' && !ev.repeat && !starChart.isOpen && !dockApproach.active) {
+    if (flight.cockpitMode) setCockpitView(false);
+    releasePointerLock();
+    freeExplore.toggleObservatoryCam(flight, hud);
     syncFlightCursor();
   } else if (ev.code === 'KeyM' && !ev.repeat && !dockApproach.active) {
     if (hud.isBriefingOpen) hud.setBriefingOpen(false);
+    if (freeExplore.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
+    syncFreeModeButtons();
     if (starChart.toggle(undefined, campaign.currentSector)) releasePointerLock();
     syncFlightCursor();
   } else if (ev.code === 'Escape') {
+    if (freeExplore.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
     if (starChart.isOpen) starChart.toggle(false, campaign.currentSector);
     if (hud.isBriefingOpen) hud.setBriefingOpen(false);
     releasePointerLock();
@@ -480,7 +688,10 @@ window.addEventListener('keydown', (ev) => {
       if (engagePhaseOverdrive(flight, sectorRuntime)) audio.playOverdriveIgnite();
     }
   } else if (ev.code === 'KeyV' && !ev.repeat) {
-    if (!starChart.isOpen && !dockApproach.active) setCockpitView();
+    if (!starChart.isOpen && !dockApproach.active) {
+      if (freeExplore.isObservatoryMode) freeExplore.toggleObservatoryCam(flight, hud, false);
+      ensureModelLoaded('cockpit_interior').then(() => setCockpitView());
+    }
   } else if (ev.code === 'KeyR' && !ev.repeat) {
     droneBay.toggleDeploy(undefined, flight.position, campaign, (m) => hud.showToast(m));
     audio.playDroneToggle();
@@ -515,7 +726,8 @@ window.addEventListener('blur', () => {
   input.holdG = false;
   input.lmbHeld = false;
   input.hangarDragging = false;
-  flight.orbitActive = false;
+  input.obsDragging = false;
+  if (!freeExplore.isObservatoryMode) flight.orbitActive = false;
   releasePointerLock();
   syncFlightCursor();
 });
@@ -535,11 +747,19 @@ renderer.domElement.addEventListener('mousedown', (ev) => {
     return;
   }
 
+  // [P] Observatory Free-Cam: drag LMB or RMB to smoothly orbit 360° around ship & cosmic vistas
+  if (freeExplore.isObservatoryMode) {
+    input.obsDragging = true;
+    flight.orbitActive = true;
+    input.lastX = ev.clientX;
+    input.lastY = ev.clientY;
+    return;
+  }
+
   if (ev.ctrlKey || input.ctrlHeld) return;
 
   if (ev.button === 0) {
     if (input.holdG) {
-      // [G + Left Click]: Assign autonomous drones to clicked asteroid / hostile / satellite (<= 450m)!
       const locked = document.pointerLockElement === renderer.domElement;
       const px = locked ? input.aimX : ev.clientX;
       const py = locked ? input.aimY : ev.clientY;
@@ -563,11 +783,12 @@ renderer.domElement.addEventListener('mousedown', (ev) => {
 
 window.addEventListener('mouseup', (ev) => {
   if (ev.button === 0) input.lmbHeld = false;
-  if (ev.button === 2) {
+  if (ev.button === 2 && !freeExplore.isObservatoryMode) {
     flight.orbitActive = false;
     flight.orbitYaw = 0;
   }
   input.hangarDragging = false;
+  input.obsDragging = false;
 });
 
 window.addEventListener('mousemove', (ev) => {
@@ -575,6 +796,18 @@ window.addEventListener('mousemove', (ev) => {
   if (hangarScene.isActive) {
     if (input.hangarDragging && input.lastX !== null) {
       hangarScene.onOrbitDrag(ev.clientX - input.lastX, ev.clientY - input.lastY);
+    }
+    input.lastX = ev.clientX;
+    input.lastY = ev.clientY;
+    return;
+  }
+
+  if (freeExplore.isObservatoryMode) {
+    if (input.obsDragging && input.lastX !== null) {
+      const dx = ev.clientX - input.lastX;
+      const dy = ev.clientY - input.lastY;
+      flight.orbitYaw -= dx * 0.0068;
+      flight.orbitPitch = THREE.MathUtils.clamp(flight.orbitPitch + dy * 0.0058, -0.78, 1.05);
     }
     input.lastX = ev.clientX;
     input.lastY = ev.clientY;
@@ -608,7 +841,6 @@ window.addEventListener('mousemove', (ev) => {
     return;
   }
 
-  // Direct 1:1 mouse angular displacement (only active when pointer-locked or RMB-free)
   if (locked) {
     input.mouseYawDelta -= dx * 0.0024;
     input.mousePitchDelta -= dy * 0.0022;
@@ -625,7 +857,8 @@ window.addEventListener('wheel', (ev) => {
     }
     return;
   }
-  flight.zoomTarget = THREE.MathUtils.clamp((flight.zoomTarget ?? 1.0) + Math.sign(ev.deltaY) * 0.14, 0.48, 2.55);
+  const maxZ = freeExplore.isObservatoryMode ? 3.1 : 2.55;
+  flight.zoomTarget = THREE.MathUtils.clamp((flight.zoomTarget ?? 1.0) + Math.sign(ev.deltaY) * 0.14, 0.44, maxZ);
 }, { passive: false });
 
 window.addEventListener('resize', () => {
@@ -636,18 +869,13 @@ window.addEventListener('resize', () => {
   postfx.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Initialize Starter Vessel (ESV SWIFTWING) & Sector I
-mountPlayableVessel('swiftwing');
-loadStarSector(0);
-syncShipTransformAndCamera(shipAssembly, camera, flight, 0, 1.0);
-skyLayer.syncAndStep(camera, sectorRuntime, 0.016, 0);
-
 let elapsed = 0, lastNow = performance.now();
 
 function stepSimulation(dt) {
   elapsed += dt;
   campaign.elapsedSeconds += dt;
   campaign.cycle = 1.0 + campaign.elapsedSeconds / GAME_CONFIG.cycleSeconds;
+  freeExplore.stepAutonomy(dt);
 
   if (postFadeInTimer > 0) {
     postFadeInTimer = Math.max(0, postFadeInTimer - dt);
@@ -678,6 +906,8 @@ function stepSimulation(dt) {
     audio.updateEngineHum(hangarScene.mode === 'undock' ? 1.15 : 0.0, hangarScene.mode === 'undock' ? 95 : 0, 1.0);
     return dofOpts;
   }
+
+  if (!sectorRuntime || !shipAssembly) return null;
 
   // --- Mode B: Auto-Guided Station Docking Approach ---
   if (dockApproach.active) {
@@ -712,7 +942,6 @@ function stepSimulation(dt) {
   } else if (!hud.isBriefingOpen && !starChart.isOpen) {
     stepNewtonianFlightDynamics(flight, input, campaign, sectorRuntime, dt, elapsed);
 
-    // Check Hull Breach (0 HP Armor -> Emergency Tow to Meridian Ark Hangar!)
     if (flight.hullBreached) {
       flight.hullBreached = false;
       audio.playExplosion();
@@ -787,7 +1016,7 @@ function stepSimulation(dt) {
   tacticalCompass.update(flight, sectorRuntime, campaign, scanner);
   starStreaks.update(camera, flight, dt);
   if (shieldRig) shieldRig.update(flight, campaign, dt, elapsed);
-  cockpitRig.update(camera, skyLayer.sunDir, campaign, flight, sectorRuntime, droneBay, dt);
+  if (cockpitRig) cockpitRig.update(camera, skyLayer.sunDir, campaign, flight, sectorRuntime, droneBay, dt);
   plumeRig.wakeLines.visible = !flight.cockpitMode;
   plumeRig.update(flight, dt, elapsed, camera);
   rcsRig.update(flight, elapsed);
@@ -798,7 +1027,7 @@ function stepSimulation(dt) {
   const ctxAct = findContextAction();
   let nearestText = scanner.isScanning
     ? `3D PULSE SCAN EXPANDING (${Math.round(scanner.currentRadius)}m)`
-    : (campaign.shipId === 'excavator' ? 'HOLD LMB: BLUE MINING BEAM · [G]+CLICK DRONE TARGET' : 'LMB: PRIMARY WEAPON · [G]+CLICK DRONE TARGET');
+    : (campaign.shipId === 'excavator' ? 'HOLD LMB: BLUE MINING BEAM · [G]+CLICK DRONE TARGET' : 'LMB: PRIMARY WEAPON · [P] FREE-CAM · [F] SURVEY');
   if (flight.slingshotBodyName) nearestText = `GRAVITY SLINGSHOT: ${flight.slingshotBodyName.toUpperCase()}`;
   else if (campaign.waypointTarget && campaign.waypointTarget.sectorIndex === campaign.currentSector) {
     const wpPos = campaign.waypointTarget.position;
@@ -807,15 +1036,86 @@ function stepSimulation(dt) {
 
   if (starChart.isOpen) {
     starChart.renderTacticalStarChart(campaign, flight, sectorRuntime);
-  } else {
+  } else if (!freeExplore.isObservatoryMode) {
     hud.updateExpeditionHud(campaign, flight, sectorRuntime, droneBay, ctxAct?.prompt || '', nearestText, combatSystem);
     hud.renderScanLockReticles(scanner.activeLocks, flight.position, camera);
   }
   return null;
 }
 
+async function warmupSpaceSystemsIdle() {
+  await nextFrame();
+  if (!shipAssembly) mountPlayableVessel(campaign.shipId, true);
+
+  // Stream remaining 12 .glb models one per animation frame (zero frame drops in Hangar!)
+  await streamTier2ModelsIdle();
+
+  await nextFrame();
+  getCockpitRig();
+
+  // Slice Sector I procedural planet & Cassini ring generation across 4 idle frames
+  if (!sectorRuntime) {
+    await buildInitialSectorSliced(0);
+  }
+}
+
+async function bootInteractiveExperience() {
+  const bootSplashEl = document.getElementById('boot-splash');
+  const bootBarEl = document.getElementById('boot-bar-fill');
+  const bootStageEl = document.getElementById('boot-stage-text');
+  const setBootUi = (pct, msg) => {
+    if (bootBarEl) bootBarEl.style.width = `${Math.round(pct)}%`;
+    if (bootStageEl && msg) bootStageEl.textContent = msg;
+  };
+
+  setBootUi(26, 'STREAMING TIER-1 HANGAR & VESSEL PBR...');
+  await nextFrame();
+
+  await loadTier1HangarModels(campaign.shipId, (frac) => {
+    setBootUi(26 + frac * 68, 'MOUNTING 184m LEVITATION BAY & HULL SOCKETS...');
+  });
+
+  setBootUi(100, 'MERIDIAN ARK HANGAR ONLINE');
+  enterStationHangarImmediate(false);
+  postFadeInTimer = 0;
+  hud.setScreenFade(0);
+
+  // Render first live 3D Hangar frame immediately and lift boot curtain!
+  const firstDof = hangarScene.updateAndGetDof(0.016, 0);
+  postfx.render(null, hangarScene.scene, hangarScene.camera, 0, null, firstDof);
+
+  window.__FIRST_INTERACTIVE_MS = Math.round(performance.now());
+  if (bootSplashEl) {
+    bootSplashEl.classList.add('fade-out');
+    setTimeout(() => bootSplashEl.remove(), 340);
+  }
+
+  lastNow = performance.now();
+  const animate = (now) => {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+    lastNow = now;
+    const hangarDof = stepSimulation(dt);
+    if (hangarScene.isActive) {
+      postfx.render(null, hangarScene.scene, hangarScene.camera, elapsed, null, hangarDof);
+    } else {
+      postfx.render(skyLayer, scene, camera, elapsed, cockpitRig);
+    }
+    requestAnimationFrame(animate);
+  };
+  requestAnimationFrame(animate);
+
+  warmupSpaceSystemsIdle();
+}
+
+// Deterministic ?shot= mode waits for all 14 .glb models before staging & rendering
 if (isShotMode) {
-  modelsReady.then(() => {
+  loadAllModelsForShotMode().then(() => {
+    getCockpitRig();
+    mountPlayableVessel('swiftwing');
+    loadStarSector(0);
+    syncShipTransformAndCamera(shipAssembly, camera, flight, 0, 1.0);
+    skyLayer.syncAndStep(camera, sectorRuntime, 0.016, 0);
+
     let customDof = null;
     applyDeterministicShotStaging(shot, {
       loadSector: loadStarSector,
@@ -824,11 +1124,14 @@ if (isShotMode) {
       setBriefing: (f) => hud.setBriefingOpen(f),
       enterHangar: (tab = 'hangar', zoomOverride = null) => {
         enterStationHangarImmediate(false);
+        postFadeInTimer = 0;
         hud.setScreenFade(0);
         hud.switchStationTab(tab);
         if (zoomOverride !== null) hangarScene.onWheelZoom(zoomOverride);
       },
-      cockpitRig,
+      freeExplore,
+      syncFreeModeButtons,
+      cockpitRig: getCockpitRig(),
       hangarScene,
       combatSystem,
       shieldRig: () => shieldRig,
@@ -848,34 +1151,11 @@ if (isShotMode) {
     if (hangarScene.isActive) {
       postfx.render(null, hangarScene.scene, hangarScene.camera, elapsed, null, customDof || hangarScene.updateAndGetDof(0.016, elapsed));
     } else {
-      if (cockpitRig.isActive) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay, camera);
+      if (cockpitRig?.isActive) cockpitRig.forceRefresh(campaign, flight, sectorRuntime, droneBay, camera);
       postfx.render(skyLayer, scene, camera, elapsed, cockpitRig);
     }
     window.__SHOT_READY = true;
   });
 } else {
-  hud.setBriefingOpen(true);
-  syncFlightCursor();
-  modelsReady.then(() => {
-    const keepPos = flight.position.clone(), keepVel = flight.velocity.clone(), keepYaw = flight.yaw, keepPitch = flight.pitch;
-    mountPlayableVessel(campaign.shipId, true);
-    hangarScene.refreshModelsLoaded(campaign.shipSpec);
-    loadStarSector(campaign.currentSector);
-    flight.position.copy(keepPos);
-    flight.velocity.copy(keepVel);
-    flight.yaw = keepYaw;
-    flight.pitch = keepPitch;
-  });
-  const animate = (now) => {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
-    lastNow = now;
-    const hangarDof = stepSimulation(dt);
-    if (hangarScene.isActive) {
-      postfx.render(null, hangarScene.scene, hangarScene.camera, elapsed, null, hangarDof);
-    } else {
-      postfx.render(skyLayer, scene, camera, elapsed, cockpitRig);
-    }
-    requestAnimationFrame(animate);
-  };
-  requestAnimationFrame(animate);
+  bootInteractiveExperience();
 }

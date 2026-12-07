@@ -10,6 +10,7 @@ export function parseShotQueryParams() {
 export function applyDeterministicShotStaging(shotName, api) {
   if (!shotName || !api) return false;
   const { campaign, flight, input, droneBay, scanner, starChart, callouts, recordDiscovery, stepSim } = api;
+  campaign.freeExplorationUnlocked = true;
 
   // --- Official Competition Shot 1: Cover (Stargate + Ringed Ice Giant Cassini Eclipse + ESV ASTRAEA + .glb Drones) ---
   if (shotName === 'cover' || shotName === 'start' || shotName === 'briefing') {
@@ -279,6 +280,58 @@ export function applyDeterministicShotStaging(shotName, api) {
     api.shieldRig?.()?.triggerHit(new THREE.Vector3(115, 16, -85));
     stepSim(0.14);
     callouts?.spawn(new THREE.Vector3(-18, 86, -460), '+650 TB · OMEGA ASTROLABE ARCHIVE UNLOCKED', 'gold');
+    stepSim(1 / 60);
+    return true;
+  }
+
+  // --- v3.2 Preview: Open-Horizon Free Exploration Mode (Uncharted Frontier Sector IV + Spectral Survey Codex) ---
+  if (shotName === 'v32_free_exploration' || shotName === 'frontier') {
+    api.freeExplore?.setMode(true, true);
+    api.syncFreeModeButtons?.();
+    ['ramscoop', 'slingshot_nav', 'drone_overclock'].forEach((u) => campaign.upgrades.add(u));
+    campaign.equippedDrones = [makeDroneUnit('mining'), makeDroneUnit('combat'), makeDroneUnit('repair')];
+    api.selectShip('astraea');
+    api.loadSector(3); // Uncharted Frontier Sector IV · Helios-Twin Binary Corona!
+    api.setCockpit?.(false);
+
+    const rt = api.getSectorRuntime();
+    if (rt.planets[0]) rt.planets[0].root.position.set(420, 86, -880); // Cygnus-3A Binary Singularity
+    if (rt.planets[1]) rt.planets[1].root.position.set(-760, 44, -740); // Cygnus-3B Ringed Magma Giant
+    if (rt.megastructures[0]) rt.megastructures[0].root.position.set(-182, 26, -470); // Uncharted Dyson Arc Ω-3
+    if (rt.stargates[1]) rt.stargates[1].root.position.set(136, 38, -545); // Deep-Horizon Stargate -> Sector V
+
+    recordDiscovery(campaign, 'site_frontier_3_pyre', 'Cygnus-3B Ringed Magma Giant', 'Surveyed tidally stripped silicate ring', 420, true);
+    recordDiscovery(campaign, 'site_frontier_3_relic', 'Uncharted Dyson Arc Ω-3', 'Decoded Frontier-IV Precursor monolith', 540, true);
+    recordDiscovery(campaign, 'site_frontier_3_sing', 'Cygnus-3A Binary Singularity', 'Cataloged relativistic Hawking spectrum', 520, true);
+
+    if (rt.planets[1]) api.freeExplore?.performSpectralSurvey({ kind: 'planet', data: rt.planets[1].data, pos: rt.planets[1].root.position }, 3);
+    if (rt.megastructures[0]) api.freeExplore?.performSpectralSurvey({ kind: 'megastructure', data: rt.megastructures[0].data, pos: rt.megastructures[0].root.position }, 3);
+    if (rt.planets[0]) api.freeExplore?.performSpectralSurvey({ kind: 'planet', data: rt.planets[0].data, pos: rt.planets[0].root.position }, 3);
+    callouts?.clear();
+    document.getElementById('toast-stack')?.replaceChildren();
+
+    campaign.elapsedSeconds = 1120;
+    campaign.surveyDataTB = 4860;
+    campaign.creditsCR = 2140;
+    campaign.fuel = 150;
+
+    flight.position.set(-54, -18, 52);
+    flight.yaw = -0.05;
+    flight.pitch = 0.04;
+    flight.velocity.set(14, 0, -68);
+    flight.inertialDrift = true;
+    flight.compassEnabled = true;
+    flight.orbitActive = true;
+    flight.orbitYaw = -0.02;
+    flight.orbitPitch = 0.13;
+    flight.camBias = [15.5, 4.0, 0.94];
+
+    input.keys.add('KeyW');
+    droneBay.toggleDeploy(true, flight.position, campaign);
+    scanner.emitHolographicScanWave(flight.position, campaign.shipSpec);
+    stepSim(0.5);
+    for (let i = 0; i < 16; i++) stepSim(1 / 30);
+    callouts?.spawn(new THREE.Vector3(210, 62, -490), 'SPECTRAL CODEX +380 TB · CYGNUS-3A BINARY SINGULARITY', 'gold');
     stepSim(1 / 60);
     return true;
   }

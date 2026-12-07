@@ -58,13 +58,16 @@ export function createDualPassSkyLayer(mainScene, seed = 20261206) {
   const occluders = [];
   const tmpOccDir = new THREE.Vector3();
 
-  function loadSectorSky(sectorIndex) {
+  function loadSectorSky(sectorIndex, skyThemeOverride = null) {
     if (skyContent) skyScene.remove(skyContent);
     skyContent = new THREE.Group();
     skyScene.add(skyContent);
 
-    const theme = getSectorSkyTheme(sectorIndex);
-    nebulaRig = buildDeepNebulaAndStars(sectorIndex, seed);
+    const baseIdx = skyThemeOverride !== null && skyThemeOverride !== undefined
+      ? skyThemeOverride
+      : (((sectorIndex % 3) + 3) % 3);
+    const theme = getSectorSkyTheme(baseIdx);
+    nebulaRig = buildDeepNebulaAndStars(baseIdx, seed + Math.max(0, sectorIndex - 2) * 193);
     skyContent.add(nebulaRig.group);
 
     currentSunDir.copy(nebulaRig.sunDir);
@@ -85,7 +88,7 @@ export function createDualPassSkyLayer(mainScene, seed = 20261206) {
     rimLight.position.set(-keyDir.x * 2600, -600, 1800);
 
     bgPlanets = [];
-    const specs = SECTOR_BACKGROUND_GIANTS[sectorIndex] || SECTOR_BACKGROUND_GIANTS[0];
+    const specs = SECTOR_BACKGROUND_GIANTS[baseIdx] || SECTOR_BACKGROUND_GIANTS[0];
     for (let i = 0; i < specs.length; i++) {
       const sp = specs[i];
       const built = createRealisticPlanetAssembly(sp, currentSunDir, seed + sectorIndex * 313 + i * 71);

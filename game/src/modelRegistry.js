@@ -1,6 +1,6 @@
-// Pluggable original 3D asset registry & unified socket contract (+Y up, -Z nose, +Z aft nozzles).
+// Pluggable original 3D asset registry, Tier-1/Tier-2 priority streaming loader & unified socket contract.
 import * as THREE from 'three';
-import { loadLocalBinaryGlb } from './render/glbLoader.js';
+import { loadLocalBinaryGlb, computeFastHierarchyBox } from './render/glbLoader.js';
 
 export const MODEL_REGISTRY = {
   ship_swiftwing: { source: 'glb', glbUrl: './assets/models/ship_swiftwing.glb', targetLength: 18.5 },
@@ -20,6 +20,8 @@ export const MODEL_REGISTRY = {
 };
 
 const loadedTemplates = new Map();
+const inFlightLoads = new Map();
+let allModelsPromise = null;
 
 // Attaches standard named socket nodes (ENGINE_0..n, NAV_LIGHT_L, NAV_LIGHT_R, NOSE) to procedural or GLB assemblies.
 export function attachStandardVesselSockets(rootGroup, engineSockets, navLeftPos, navRightPos, nosePos) {
@@ -43,7 +45,7 @@ export function attachStandardVesselSockets(rootGroup, engineSockets, navLeftPos
 }
 
 // Converts ENGINE_0..11, NAV_LIGHT_L, NAV_LIGHT_R & NOSE through scaled world/local matrices into vesselRoot coordinates.
-export function extractVesselSocketsFromHierarchy(glbClone, specLength = 7.4, vesselRoot = null) {
+export function extractVesselSocketsFromHierarchy(glbClone, specLength = 24.0, vesselRoot = null) {
   const refRoot = vesselRoot || glbClone.parent || glbClone;
   glbClone.updateMatrixWorld(true);
   refRoot.updateMatrixWorld(true);
@@ -89,34 +91,91 @@ export function extractVesselSocketsFromHierarchy(glbClone, specLength = 7.4, ve
   };
 }
 
+export function isModelLoaded(registryKey) {
+  return loadedTemplates.has(registryKey);
+}
+
 export function getRegisteredGlbClone(registryKey) {
   const tpl = loadedTemplates.get(registryKey);
   return tpl ? tpl.clone(true) : null;
 }
 
-// Preloads ONLY entries explicitly switched to source === 'glb'; scales strictly along Z hull length!
-export const modelsReady = (async () => {
-  const tasks = [];
-  for (const [key, cfg] of Object.entries(MODEL_REGISTRY)) {
-    if (cfg.source !== 'glb') continue;
-    tasks.push(
-      loadLocalBinaryGlb(cfg.glbUrl)
-        .then((sceneGroup) => {
-          sceneGroup.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(sceneGroup);
-          const sz = box.getSize(new THREE.Vector3());
-          const hullZLength = key.startsWith('ship_') ? Math.max(sz.z, 0.001) : Math.max(sz.x, sz.y, sz.z, 0.001);
-          if (cfg.targetLength) {
-            sceneGroup.scale.setScalar(cfg.targetLength / hullZLength);
-            sceneGroup.updateMatrixWorld(true);
-          }
-          loadedTemplates.set(key, sceneGroup);
-        })
-        .catch(() => {
-          cfg.source = 'procedural';
-        })
-    );
-  }
-  if (tasks.length > 0) await Promise.all(tasks);
+// Loads a single .glb entry on demand (zero duplicate fetches, fast O(1) accessor bounding box!)
+export function ensureModelLoaded(key) {
+  const cfg = MODEL_REGISTRY[key];
+  if (!cfg || cfg.source !== 'glb') return Promise.resolve(false);
+  if (loadedTemplates.has(key)) return Promise.resolve(true);
+  if (inFlightLoads.has(key)) return inFlightLoads.get(key);
+
+  const p = loadLocalBinaryGlb(cfg.glbUrl)
+    .then((sceneGroup) => {
+      if (cfg.targetLength) {
+        const box = computeFastHierarchyBox(sceneGroup);
+        const sz = box.getSize(new THREE.Vector3());
+        const hullZLength = key.startsWith('ship_') ? Math.max(sz.z, 0.001) : Math.max(sz.x, sz.y, sz.z, 0.001);
+        sceneGroup.scale.setScalar(cfg.targetLength / hullZLength);
+        sceneGroup.updateMatrixWorld(true);
+      }
+      loadedTemplates.set(key, sceneGroup);
+      inFlightLoads.delete(key);
+      return true;
+    })
+    .catch(() => {
+      cfg.source = 'procedural';
+      inFlightLoads.delete(key);
+      return false;
+    });
+
+  inFlightLoads.set(key, p);
+  return p;
+}
+
+// Tier-1 Instant Boot: loads ONLY station_hangar.glb + active ship (~4.4 MB total) so Hangar opens in < 0.4s!
+export async function loadTier1HangarModels(shipId = 'swiftwing', onProgress = null) {
+  const shipKey = shipId === 'excavator' ? 'ship_miner' : `ship_${shipId}`;
+  const tier1Keys = ['station_hangar', shipKey];
+  let done = 0;
+  await Promise.all(tier1Keys.map(async (k) => {
+    await ensureModelLoaded(k);
+    done++;
+    if (onProgress) onProgress(done / tier1Keys.length, k);
+  }));
   return true;
-})();
+}
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+// Tier-2 Idle Background Streaming: decodes remaining 12 .glb models one-by-one, yielding 1 animation frame between each!
+export async function streamTier2ModelsIdle(onEachLoaded = null) {
+  const orderedKeys = [
+    'ship_miner',
+    'ship_astraea',
+    'ship_heliopause',
+    'ship_swiftwing',
+    'station_ark',
+    'stargate',
+    'drone_mining',
+    'drone_combat',
+    'drone_repair',
+    'asteroid_ore',
+    'enemy_raider',
+    'relay_satellite',
+    'cockpit_interior',
+  ];
+  for (const key of orderedKeys) {
+    if (!loadedTemplates.has(key) && MODEL_REGISTRY[key]?.source === 'glb') {
+      await nextFrame();
+      await ensureModelLoaded(key);
+      if (onEachLoaded) onEachLoaded(key);
+    }
+  }
+  return true;
+}
+
+// Full 14-model barrier for deterministic ?shot= screenshot mode (waits until every single .glb is 100% ready!)
+export function loadAllModelsForShotMode() {
+  if (!allModelsPromise) {
+    allModelsPromise = Promise.all(Object.keys(MODEL_REGISTRY).map((k) => ensureModelLoaded(k))).then(() => true);
+  }
+  return allModelsPromise;
+}

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GAME_CONFIG, ORE_TYPES } from './config.js';
 import { createRadialGlowSprite, getRadialGlowTexture } from './shipMesh.js';
 import { MODEL_REGISTRY, getRegisteredGlbClone } from './modelRegistry.js';
+import { computeFastHierarchyBox } from './render/glbLoader.js';
 import { applyPlayerShipDamage } from './physics.js';
 
 const tmpDir = new THREE.Vector3();
@@ -19,7 +20,7 @@ const UP_Y = new THREE.Vector3(0, 1, 0);
 export function createHoneycombShieldRig(shipAssembly) {
   const L = shipAssembly.spec.length;
   shipAssembly.root.updateMatrixWorld(true);
-  const hullBox = new THREE.Box3().setFromObject(shipAssembly.hullGroup || shipAssembly.root);
+  const hullBox = computeFastHierarchyBox(shipAssembly.hullGroup || shipAssembly.root);
   const hullSize = hullBox.getSize(new THREE.Vector3());
   const hullCenter = hullBox.getCenter(new THREE.Vector3());
   shipAssembly.root.worldToLocal(hullCenter);
@@ -407,6 +408,7 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
 
   function damageEnemy(enemy, dmg, hitPos = null) {
     if (!enemy || enemy.dead) return false;
+    enemy.provoked = true;
     enemy.hp -= dmg;
     enemy.hitFlash = 0.22;
     if (enemy.hp <= 0) {
@@ -763,7 +765,9 @@ export function createCombatAndMiningSystem({ scene, campaign, audio, callouts }
       for (const e of enemies) {
         if (e.dead) continue;
         const distPlayer = e.root.position.distanceTo(flight.position);
-        if (distPlayer < 410) {
+        // In Open-Horizon Free Exploration Mode, raiders remain peaceful/neutral unless provoked by player fire!
+        const isHostile = !campaign.freeExplorationMode || Boolean(e.provoked);
+        if (isHostile && distPlayer < 410) {
           const orbitAng = elapsed * 0.50 + e.phase;
           tmpPosA.set(
             flight.position.x + Math.cos(orbitAng) * 124,
